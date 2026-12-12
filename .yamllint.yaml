@@ -1,0 +1,11 @@
+---
+extends: default
+rules:
+  document-start: disable
+  # Git handles checkout line endings on Windows and Linux.
+  new-lines: disable
+  line-length:
+    max: 120
+    allow-non-breakable-words: true
+  truthy:
+    check-keys: false  # GitHub Actions uses the YAML key "on".

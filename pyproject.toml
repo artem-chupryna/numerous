@@ -33,6 +33,25 @@ dev = ["pytest>=9.2.0", "pytest-split>=0.11.0", "flake8>=7.5.0", "lint-diffs>=0.
 docs = ["sphinx>=9.2.0", "sphinx-rtd-theme>=3.1.0"]
 examples = ["matplotlib>=3.11.2", "plotly>=7.2.0"]
 release = ["twine>=7.0.0"]
+lint = [
+    "actionlint-py>=1.7.12.25",
+    "bandit>=1.9.4",
+    "codespell>=2.4.3",
+    "deptry>=0.25.1",
+    "flake8>=7.5.0",
+    "hadolint-py>=2.16.1.0",
+    "ruff>=0.17.7",
+    "rumdl>=0.4.2",
+    "shellcheck-py>=0.11.0.1",
+    "sphinx-lint>=1.1.0",
+    "ty>=1.4.0",
+    "validate-pyproject>=0.27",
+    "yamllint>=1.38.0",
+    "zizmor>=1.33.1",
+]
+
+[tool.ruff.lint]
+select = ["B", "C4", "G", "I", "ISC", "LOG", "NPY", "PERF", "PIE", "PT", "RET", "RSE", "SIM", "UP"]
 
 [tool.setuptools.packages.find]
 include = ["numerous.*"]

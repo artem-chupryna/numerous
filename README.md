@@ -43,3 +43,25 @@ uv build
 GitHub Actions runs tests on eight Ubuntu workers and uploads a JUnit report for each. Run `uv run --locked pytest --store-durations` to refresh the timings used for sharding. Each push and pull request also checks changed Python lines with Flake8. A successful push to upstream `master` builds and uploads the release distributions using the `PYPI_TOKEN` Actions secret.
 
 The [Numerous documentation](https://numerous.readthedocs.io/) covers equations, systems, and simulations. The project is distributed under the [BSD 3-Clause license](LICENSE.txt).
+
+### Repository lint report
+
+From the repository root, run the same audit as GitHub Actions.
+
+```sh
+uv run --locked --group lint python linters/audit.py --report-only
+```
+
+The audit writes per-tool counts to `lint-results/summary.md` and full diagnostics
+to the same directory. CI uploads these files as the **lint-results** artifact.
+Omit `--report-only` to return a failing exit code for findings. An incomplete
+audit fails in either mode.
+
+Flake8 checks tracked Python files. Ruff adds checks for NumPy usage, common
+bugs, and Python modernization, including notebook code. The engine package
+also gets type checking (ty), security checks (Bandit), and dependency checks
+(deptry). Codespell checks source and documentation, sphinx-lint checks
+reStructuredText, and rumdl checks Markdown. The configuration checks cover
+YAML (yamllint), workflow syntax and embedded shell commands (actionlint with
+ShellCheck), workflow security (zizmor in offline mode), Dockerfiles (Hadolint),
+and package metadata (validate-pyproject).
