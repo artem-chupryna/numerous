@@ -3,8 +3,8 @@ from enum import Enum
 
 from numerous.engine.model import Model
 from numerous.engine.simulation import Simulation
-from numerous.engine.system import Subsystem, Item
-from tests.test_equations import TestEq_ground, Test_Eq, TestEq_input
+from numerous.engine.system import Item, Subsystem
+from tests.test_equations import Test_Eq, TestEq_ground, TestEq_input
 
 
 class SolverType(Enum):
@@ -15,7 +15,7 @@ class SolverType(Enum):
 solver_types = [SolverType.NUMEROUS, SolverType.SOLVER_IVP]
 
 
-class I(Item):
+class InputItem(Item):
     def __init__(self, tag, P, T, R):
         super().__init__(tag)
 
@@ -38,20 +38,20 @@ class G(Item):
         t1 = self.create_namespace('t1')
         t1.add_equations([TestEq_ground(TG=TG, RG=RG)])
 
+
 def ms2():
     class S2(Subsystem):
         def __init__(self, tag):
             super().__init__(tag)
 
-            input = I('1', P=100, T=0, R=10)
+            input = InputItem('1', P=100, T=0, R=10)
             item1 = T('2', T=0, R=5)
             item2 = T('3', T=0, R=3)
             item3 = T('4', T=0, R=2)
-            ## RG is redundant we use item3.R as a last value of R in a chain
+            # RG is redundant we use item3.R as a last value of R in a chain
             ground = G('5', TG=10, RG=2)
 
             input.t1.T_o.add_mapping(item1.t1.T)
-
 
             item1.t1.R_i.add_mapping(input.t1.R)
             item1.t1.T_i.add_mapping(input.t1.T)
@@ -83,19 +83,17 @@ def ms2N(n):
         def __init__(self, tag):
             super().__init__(tag)
             items = []
-            input = I('1', P=100, T=0, R=10)
-            for i in range(n):
-                items.append(T(str(i+2), T=1, R=5))
+            input = InputItem('1', P=100, T=0, R=10)
+            items.extend(T(str(i + 2), T=1, R=5) for i in range(n))
             ground = G(str(n + 2), TG=10, RG=2)
 
             input.t1.T_o.add_mapping(items[0].t1.T)
-
 
             for item in range(n):
                 if item == 0:
                     items[item].t1.R_i.add_mapping(input.t1.R)
                     items[item].t1.T_o.add_mapping(items[item + 1].t1.T)
-                elif item == n-1:
+                elif item == n - 1:
                     items[item].t1.R_i.add_mapping(items[item - 1].t1.R)
                     items[item].t1.T_i.add_mapping(items[item - 1].t1.T)
                     items[item].t1.T_o.add_mapping(ground.t1.T)
@@ -105,13 +103,12 @@ def ms2N(n):
                     items[item].t1.T_o.add_mapping(items[item + 1].t1.T)
 
             r_items = [input]
-            for i in items:
-                r_items.append(i)
+            r_items.extend(items)
             r_items.append(ground)
             self.register_items(r_items)
 
     return S2N('S2')
 
 
-s1n=run_model(ms2N(5), solver=SolverType.NUMEROUS, use_llvm=[True, False])
-s1n_result=s1n.model.historian_df
+s1n = run_model(ms2N(5), solver=SolverType.NUMEROUS, use_llvm=[True, False])
+s1n_result = s1n.model.historian_df

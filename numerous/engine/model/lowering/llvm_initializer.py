@@ -1,7 +1,7 @@
 import faulthandler
-import llvmlite.binding as llvm
-
 import os
+
+import llvmlite.binding as llvm
 
 NUMEROUS_LLVM_DEBUGGING = os.getenv("NUMEROUS_LLVM_DEBUGGING", 0)
 if NUMEROUS_LLVM_DEBUGGING:
@@ -18,8 +18,10 @@ def create_execution_engine():
 
 def optimize_module(module, speed_level):
     target = llvm.Target.from_default_triple()
-    with target.create_target_machine(jit=True) as machine:
-        with llvm.create_pipeline_tuning_options(speed_level=speed_level) as options:
-            with llvm.create_pass_builder(machine, options) as builder:
-                with builder.getModulePassManager() as passes:
-                    passes.run(module, builder)
+    with (
+        target.create_target_machine(jit=True) as machine,
+        llvm.create_pipeline_tuning_options(speed_level=speed_level) as options,
+        llvm.create_pass_builder(machine, options) as builder,
+        builder.getModulePassManager() as passes,
+    ):
+        passes.run(module, builder)

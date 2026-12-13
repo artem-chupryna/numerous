@@ -1,8 +1,7 @@
 import pytest
 
-from numerous.engine.variables import VariableDescription, VariableType
 from numerous.engine.system import Connector, Item
-
+from numerous.engine.variables import VariableDescription, VariableType
 
 
 @pytest.fixture
@@ -27,14 +26,14 @@ def test_add_namespace_twice(item_with_namespace):
 
 def test_add_binding_twice(item_with_namespace):
     c = Connector('test')
+    c.create_binding('b1')
     with pytest.raises(ValueError, match=r".*is already registered in connector.*"):
-        c.create_binding('b1')
         c.create_binding('b1')
 
 
 def test_add_mapping(item_with_namespace):
-    ### It is not possible to use local variables for variables in namespace
-    ### A_p = item_with_namespace.test_namespace.A_parameter
+    # It is not possible to use local variables for variables in namespace
+    # A_p = item_with_namespace.test_namespace.A_parameter
     ###
     test_namespace = item_with_namespace.test_namespace
 

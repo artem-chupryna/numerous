@@ -3,13 +3,13 @@ import pytest
 
 from numerous.engine.model import Model
 from numerous.engine.simulation import Simulation
-from numerous.engine.system import Subsystem, Item
-from numerous.multiphysics import EquationBase, Equation
+from numerous.engine.system import Item, Subsystem
+from numerous.multiphysics import Equation, EquationBase
 
 
 class Item1(Item, EquationBase):
     def __init__(self, tag='item1', omega=0.5, amplitude=1):
-        super(Item1, self).__init__(tag)
+        super().__init__(tag)
         self.t1 = self.create_namespace('t1')
         self.add_state('t', 0)
         self.add_parameter('P', 0)
@@ -25,7 +25,7 @@ class Item1(Item, EquationBase):
 
 class Link(Subsystem, EquationBase):
     def __init__(self, tag='link', item1=object):
-        super(Link, self).__init__(tag)
+        super().__init__(tag)
         self.t1 = self.create_namespace('t1')
         self.add_state('S', 0)
         self.add_parameter('P', 0)
@@ -40,7 +40,7 @@ class Link(Subsystem, EquationBase):
 
 class Item2(Item, EquationBase):
     def __init__(self, tag='item2', omega=0.5, amplitude=1):
-        super(Item2, self).__init__(tag)
+        super().__init__(tag)
         self.t1 = self.create_namespace('t1')
         self.add_state('t', 0)
         self.add_state('S', 0)

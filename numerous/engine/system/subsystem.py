@@ -1,16 +1,15 @@
 from enum import Enum
 
+import networkx as nx
 from numba import types
 from numba.typed import List
 
+from numerous.engine.system.connector_item import ConnectorItem
 from numerous.engine.system.external_mappings import ExternalMappingUnpacked
-
+from numerous.engine.system.item import Item
+from numerous.engine.system.namespace import SetNamespace
 from numerous.multiphysics import EquationBase
 from numerous.utils.dict_wrapper import _DictWrapper
-from numerous.engine.system.item import Item
-import networkx as nx
-from numerous.engine.system.connector_item import ConnectorItem
-from numerous.engine.system.namespace import SetNamespace
 
 
 class ItemsStructure(Enum):
@@ -46,10 +45,10 @@ class Subsystem(ConnectorItem):
             item that is be used as a port.
         """
 
-        if item.id not in self.registered_items.keys():
+        if item.id not in self.registered_items:
             raise ValueError(
-                "Item {0} cannot be registered as port for subsystem {1}. Item is not registered in subsystem"
-                .format(item.tag, self.tag))
+                f"Item {item.tag} cannot be registered as port for subsystem {self.tag}. Item is not registered in subsystem"
+            )
         self.ports[port_tag] = item
 
     def get_item(self, item_path):
@@ -116,7 +115,7 @@ class Subsystem(ConnectorItem):
                 DG.add_edge(self.tag, item.tag)
         return DG
 
-    def update_variables_path(self, item, tail=[]):
+    def update_variables_path(self, item, tail=None):
         """
         Create variable path hierarchy.
 
@@ -128,6 +127,8 @@ class Subsystem(ConnectorItem):
             In case of nested subsystems we store them to correctly update the path.
 
         """
+        if tail is None:
+            tail = []
         item.path = self.path + [item.tag]
         for ns in item.registered_namespaces.values():
             for var in ns.variables.values():
@@ -151,7 +152,7 @@ class Subsystem(ConnectorItem):
             Item to register in the subsystem.
         """
         if item.tag in [x.tag for x in self.registered_items.values()]:
-            raise ValueError('Item with tag {} is already registered in system {}'.format(item.tag, self.tag))
+            raise ValueError(f'Item with tag {item.tag} is already registered in system {self.tag}')
         item._increase_level()
         self.update_variables_path(item)
         self.registered_items.update({item.id: item})
@@ -169,9 +170,8 @@ class Subsystem(ConnectorItem):
             return True
 
         for item in self.registered_items.values():
-            if isinstance(item, Subsystem):
-                if item.find_variable(varname):
-                    return True
+            if isinstance(item, Subsystem) and item.find_variable(varname):
+                return True
             if self._find_variable(item, varname):
                 return True
         return False
@@ -255,7 +255,7 @@ class ItemSet(Subsystem, EquationBase):
         for item in set_structure_flat:
             for ns in item.registered_namespaces:
                 tag_ = ns.tag
-                if not (tag_ in self.registered_namespaces.keys()):
+                if tag_ not in self.registered_namespaces:
                     sns = SetNamespace(self, tag_, self.item_ids)
                     sns.add_equations(list(ns.associated_equations.values()), False, create_variables=False,
                                       set_equation=True)

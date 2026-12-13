@@ -8,7 +8,7 @@ For example, the temperature of one object can be used as input for the heat tra
 The use of mappings allows for the creation of complex systems with a high degree of modularity,
 as different items and subsystems can be connected and reused easily.
 
-Explict Mappings
+Explicit Mappings
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 One way to create a mapping between two variables is to use the ``add_mapping``
@@ -86,7 +86,7 @@ Mappings with connector and ports
 ``Connector`` is a special type of item that is used to connect
 the output variables to input variables of two or more items. Connectors are used to define the relationships between
 items in a subsystem. A connector can be created by instantiating the Connector class
-from the ``numerous.engine.system.connector`` module. The `` Connector``  allows for the creation of a typical connection before defining the subsystems that will be connected.
+from the ``numerous.engine.system.connector`` module. The ``Connector``  allows for the creation of a typical connection before defining the subsystems that will be connected.
 A ``ConnectorTwoWay`` object is used to model two-way interactions between two connected Subsystems.
 
 ``ConnectorTwoWay`` objects have two predefined sides, referred to as ``side1`` and ``side2``,

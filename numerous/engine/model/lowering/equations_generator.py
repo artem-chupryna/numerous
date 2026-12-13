@@ -1,17 +1,19 @@
 import logging
+
 import numpy as np
 
-from numerous.engine.model.ast_parser.equation_from_graph import function_from_graph_generic, \
-    compiled_function_from_graph_generic_llvm
-from numerous.engine.model.lowering.ast_builder import ASTBuilder
+from numerous.engine.model.ast_parser.equation_from_graph import (
+    compiled_function_from_graph_generic_llvm,
+    function_from_graph_generic,
+)
 from numerous.engine.model.graph_representation import EdgeType
-
+from numerous.engine.model.lowering.ast_builder import ASTBuilder
 from numerous.engine.model.lowering.llvm_builder import LLVMBuilder
 from numerous.engine.model.lowering.utils import Vardef, VariableArgument
 from numerous.engine.model.utils import NodeTypes, recurse_Attribute
 from numerous.engine.variables import VariableType
-from numerous.utils.string_utils import d_u
 from numerous.utils import logger as log
+from numerous.utils.string_utils import d_u
 
 
 class EquationGenerator:
@@ -28,7 +30,7 @@ class EquationGenerator:
         self.llvm_names = {}
         self.deriv = []
 
-        for ix, (sv_id, sv) in enumerate(self.scope_variables.items()):
+        for _ix, (_sv_id, sv) in enumerate(self.scope_variables.items()):
             full_tag = d_u(sv.id)
             if sv.type == VariableType.STATE:
                 self.states.append(full_tag)
@@ -93,22 +95,20 @@ class EquationGenerator:
         used_eq = {}
 
         # Loop over equation functions and generate code for each equation.
-        for eq_key, eq in equations.items():
-            if eq_key in eq_used:
-                used_eq[eq_key] = eq
+        used_eq.update({eq_key: eq for eq_key, eq in equations.items() if eq_key in eq_used})
         self._parse_equations(used_eq)
 
     def _parse_variable(self, full_tag, sv):
         # If a scope_variable is part of a set it should be referenced alone
         if sv.set_var:
-            if not sv.set_var.id in self.set_variables:
+            if sv.set_var.id not in self.set_variables:
                 self.set_variables[sv.set_var.id] = sv.set_var
         else:
             self.scalar_variables[full_tag] = sv
 
     def _parse_variables(self):
         gl_offset = 0
-        for ix, (sv_id, sv) in enumerate(self.scope_variables.items()):
+        for ix, (_sv_id, sv) in enumerate(self.scope_variables.items()):
             if sv.global_var:
                 full_tag = d_u(sv.id)
                 self.global_variables[full_tag] = sv.global_var_idx
@@ -118,7 +118,7 @@ class EquationGenerator:
                 full_tag = d_u(sv.id)
                 self.values_order[full_tag] = ix - gl_offset
                 self._parse_variable(full_tag, sv)
-        for ix, (sv_id, sv) in enumerate(self.temporary_variables.items()):
+        for _ix, (_sv_id, sv) in enumerate(self.temporary_variables.items()):
             full_tag = d_u(sv.id)
             self._parse_variable(full_tag, sv)
 
@@ -166,7 +166,7 @@ class EquationGenerator:
 
     def search_in_item_scope(self, var_id, item_id):
         for var in self.scope_variables.values():
-            ##TODO add namespacecheck
+            # TODO add namespacecheck
             if not var.global_var:
                 if var.item.id == item_id and var.tag == self.scope_variables[var_id].tag:
                     return var.id
@@ -187,19 +187,19 @@ class EquationGenerator:
         a_indcs, a_edges = list(
             self.equation_graph.get_edges_type_for_node_filter(end_node=n, val=EdgeType.ARGUMENT))
         # Determine the local arguments names
-        args_local = [self.equation_graph.key_map[ae[0]] for i, ae in zip(a_indcs, a_edges) if
+        args_local = [self.equation_graph.key_map[ae[0]] for i, ae in zip(a_indcs, a_edges, strict=False) if
                       not self.equation_graph.edges_c[i].is_local]
 
         # Determine the local arguments names
-        args_scope_var = [self.equation_graph.edges_c[i].arg_local for i, ae in zip(a_indcs, a_edges) if
+        args_scope_var = [self.equation_graph.edges_c[i].arg_local for i, ae in zip(a_indcs, a_edges, strict=False) if
                           not self.equation_graph.edges_c[i].is_local]
 
         # Find the targets by looking for target edges
         t_indcs, t_edges = list(
             self.equation_graph.get_edges_type_for_node_filter(start_node=n, val=EdgeType.TARGET))
-        targets_local = [self.equation_graph.key_map[te[1]] for i, te in zip(t_indcs, t_edges) if
+        targets_local = [self.equation_graph.key_map[target_edge[1]] for i, target_edge in zip(t_indcs, t_edges, strict=False) if
                          not self.equation_graph.edges_c[i].is_local]
-        targets_scope_var = [self.equation_graph.edges_c[i].arg_local for i, ae in zip(t_indcs, t_edges)
+        targets_scope_var = [self.equation_graph.edges_c[i].arg_local for i, ae in zip(t_indcs, t_edges, strict=False)
                              if
                              not self.equation_graph.edges_c[i].is_local]
 
@@ -208,7 +208,7 @@ class EquationGenerator:
 
             # Map of scope.?? vars and set variable names
             scope_vars = {'scope.' + self.set_variables[k].tag: v for k, v in
-                          zip(args_scope_var + targets_scope_var, args_local + targets_local)}
+                          zip(args_scope_var + targets_scope_var, args_local + targets_local, strict=False)}
 
             # Put the information of args and targets in the scope_var attr of the graph node for those equation
             self.equation_graph.nodes[n].scope_var = {'args': [scope_vars[a] for a in vardef.args],
@@ -217,7 +217,7 @@ class EquationGenerator:
         else:
             # Map of scope.?? vars and global-scope variable names
             scope_vars = {'scope.' + self.scope_variables[k].tag: v for k, v in
-                          zip(args_scope_var + targets_scope_var, args_local + targets_local)}
+                          zip(args_scope_var + targets_scope_var, args_local + targets_local, strict=False)}
 
             # Put the information of args and targets in the scope_var attr of the graph node for those equation
             self.equation_graph.nodes[n].scope_var = {'args': [scope_vars[a] for a in vardef.args],
@@ -231,11 +231,10 @@ class EquationGenerator:
                 if not t.is_global_var:
                     llvm_args_ = []
                     set_var = self.set_variables[scope_vars[t[0]]]
-                    for i in range(set_var.get_size()):
-                        llvm_args_.append(set_var.get_var_by_idx(i).id)
+                    llvm_args_.extend(set_var.get_var_by_idx(i).id for i in range(set_var.get_size()))
                     llvm_args.append(llvm_args_)
             # reshape to correct format
-            llvm_args = [list(x) for x in zip(*llvm_args)]
+            llvm_args = [list(x) for x in zip(*llvm_args, strict=False)]
             self.generated_program.add_set_call(self.get_external_function_name(ext_func), llvm_args,
                                                 vardef.llvm_target_ids)
         else:
@@ -269,7 +268,7 @@ class EquationGenerator:
             mappings = {':': [], 'ix': []}
 
             # make a list of assignments to each index in t
-            for v_ix, v in zip(v_indcs, value_edges):
+            for v_ix, v in zip(v_indcs, value_edges, strict=False):
                 if (nt := self.equation_graph.nodes[v[0]].node_type) == NodeTypes.VAR or nt == NodeTypes.TMP:
 
                     if (mix := self.equation_graph.edges_c[v_ix].mappings) == ':':
@@ -278,7 +277,7 @@ class EquationGenerator:
                     elif isinstance(mix, list):
                         sums = {}
                         for m in mix:
-                            if not m[1] in sums:
+                            if m[1] not in sums:
                                 sums[m[1]] = []
                             sums[m[1]].append(m[0])
                         mappings['ix'].append((self.equation_graph.key_map[v[0]], sums))
@@ -291,7 +290,7 @@ class EquationGenerator:
                     raise ValueError(f'this must be a mistake {self.equation_graph.key_map[v[0]]}')
 
             mappings_ast_pairs = [
-                                     []] * l_mapping  # To be list of tuples of var and target for each indix in target
+                []] * l_mapping  # To be list of tuples of var and target for each indix in target
 
             # process specific index mappings
             for m_ix in mappings['ix']:
@@ -317,7 +316,7 @@ class EquationGenerator:
             for m_ix in mappings['ix']:
                 for k, v in m_ix[1].items():
                     target_var_name = self.set_variables[t_sv.id].get_var_by_idx(k).id
-                    if target_var_name not in mappings_llvm.keys():
+                    if target_var_name not in mappings_llvm:
                         mappings_llvm[target_var_name] = []
                     for el in v:
                         if m_ix[0] in self.set_variables:
@@ -338,7 +337,7 @@ class EquationGenerator:
                                     self.set_variables[self.equation_graph.key_map[t]]))] if is_set_var else [
                 []]
 
-            for v, vi in zip(value_edges, v_indcs):
+            for v, vi in zip(value_edges, v_indcs, strict=False):
                 maps = self.equation_graph.edges_c[vi].mappings
 
                 if maps == ':':
@@ -410,10 +409,9 @@ class EquationGenerator:
                                                                                                 dtype=np.int64), \
                    np.array(
                        deriv_idx, dtype=np.int64)
-        else:
 
-            global_kernel, var_func, var_write = self.generated_program.generate(self.imports,
-                                                                                 system_tag=self.system_tag,
-                                                                                 save_to_file=save_to_file)
-            return global_kernel, var_func, var_write, self.values_order, self.scope_variables, \
-                   np.array(state_idx, dtype=np.int64), np.array(deriv_idx, dtype=np.int64)
+        global_kernel, var_func, var_write = self.generated_program.generate(self.imports,
+                                                                             system_tag=self.system_tag,
+                                                                             save_to_file=save_to_file)
+        return global_kernel, var_func, var_write, self.values_order, self.scope_variables, \
+               np.array(state_idx, dtype=np.int64), np.array(deriv_idx, dtype=np.int64)

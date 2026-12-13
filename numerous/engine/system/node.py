@@ -27,9 +27,8 @@ class Node:
             self.id = self.tag + str(uuid.uuid1())
         else:
             if self.id is None:
-                self.id = self.tag + uuid.UUID(id_)
-        super(Node, self).__init__()
-
+                self.id = self.tag + str(uuid.UUID(id_))
+        super().__init__()
 
     @property
     def get_id(self):

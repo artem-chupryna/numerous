@@ -1,17 +1,22 @@
+from collections.abc import Callable
+from typing import TYPE_CHECKING, Any, cast
+
 import numpy as np
 import numpy.typing as npt
-
-from typing import Union, Callable
-
-from numerous.engine.model.compiled_model import CompiledModel
-from numerous.engine.model import Model
-from numerous.engine.numerous_event import TimestampEvent, StateEvent
-
-from numerous.solver import model, interface, Model as SolverModel, Interface, StateEvent as SolverStateEvent, \
-    PeriodicTimeEvent as SolverPeriodicTimeEvent, TimestampedEvent as SolverTimestampedEvent, event
+from numerous.solver import Interface, event, interface, model
+from numerous.solver import Model as SolverModel
+from numerous.solver import PeriodicTimeEvent as SolverPeriodicTimeEvent
+from numerous.solver import StateEvent as SolverStateEvent
+from numerous.solver import TimestampedEvent as SolverTimestampedEvent
 from numerous.solver.events import Event as SolverEvent
+from numerous.solver.events import TimeEvent
 from numerous.solver.handlers import EventHandler
 from numerous.solver.solve_states import SolveEvent
+
+from numerous.engine.model import Model
+from numerous.engine.model.compiled_model import CompiledModel
+from numerous.engine.numerous_event import StateEvent, TimestampEvent
+
 
 @model
 class NumerousEngineModel(SolverModel):
@@ -30,7 +35,7 @@ class NumerousEngineModel(SolverModel):
 
 class NumerousEngineEventHandler(EventHandler):
     def __init__(self, model: Model, nm: CompiledModel):
-        super(NumerousEngineEventHandler, self).__init__()
+        super().__init__()
         self._model = model
         self._nm = nm
 
@@ -63,6 +68,7 @@ class NumerousEngineEventHandler(EventHandler):
         self._nm.update_external_data(external_mappings_numpy, external_mappings_time, max_external_t,
                                       min_external_t)
 
+
 @interface
 class NumerousEngineModelInterface(Interface):
 
@@ -72,17 +78,17 @@ class NumerousEngineModelInterface(Interface):
     """
     model: NumerousEngineModel
 
-    def get_deriv(self, t: float, y: np.array) -> np.ascontiguousarray:
+    def get_deriv(self, t: float, y: np.ndarray) -> np.ndarray:
         y = self.get_states()
         return self.model.numba_model.func(t, y)
 
-    def get_states(self) -> np.array:
+    def get_states(self) -> np.ndarray:
         return self.model.numba_model.get_states()
 
-    def set_states(self, states: npt.ArrayLike) -> None:
-        return self.model.numba_model.set_states(states)
+    def set_states(self, y: np.ndarray) -> None:
+        return self.model.numba_model.set_states(y)
 
-    def _get_variables(self) -> np.array:
+    def _get_variables(self) -> np.ndarray:
         return self.model.numba_model.read_variables()
 
     def _write_variables(self, value: float, idx: int) -> None:
@@ -97,17 +103,16 @@ class NumerousEngineModelInterface(Interface):
     def _map_external_data(self, t) -> None:
         return self.model.numba_model.map_external_data(t)
 
-    def historian_update(self, t: float, y: np.array) -> SolveEvent:
+    def historian_update(self, t: float, y: np.ndarray) -> SolveEvent:
         self.model.numba_model.historian_update(t)
         if self._is_store_required():
             return SolveEvent.Historian
-        else:
-            return SolveEvent.NoneEvent
+        return SolveEvent.NoneEvent
 
-    def pre_step(self, t: float, y: np.array) -> None:
+    def pre_step(self, t: float, y: np.ndarray) -> None:
         self._map_external_data(t)
 
-    def post_step(self, t: float, y: np.array) -> SolveEvent:
+    def post_step(self, t: float, y: np.ndarray) -> SolveEvent:
         """
         Check if solver needs to break internal loop to update external historian, or input data, or both
         :param t: time
@@ -120,14 +125,13 @@ class NumerousEngineModelInterface(Interface):
 
         if self._is_store_required() and not self._is_external_data_update_needed(t):
             return SolveEvent.Historian
-        elif not self._is_store_required() and self._is_external_data_update_needed(t):
+        if not self._is_store_required() and self._is_external_data_update_needed(t):
             return SolveEvent.ExternalDataUpdate
-        elif self._is_store_required() and self._is_external_data_update_needed(t):
+        if self._is_store_required() and self._is_external_data_update_needed(t):
             return SolveEvent.HistorianAndExternalUpdate
-        else:
-            return SolveEvent.NoneEvent
+        return SolveEvent.NoneEvent
 
-    def post_state_event(self, t: float, y: np.array, event_id: str) -> SolveEvent:
+    def post_state_event(self, t: float, y: np.ndarray, event_id: str) -> SolveEvent:
         """
         After an event, store the results inside internal historian
 
@@ -143,7 +147,7 @@ class NumerousEngineModelInterface(Interface):
         """
         return self.historian_update(t, y)
 
-    def post_time_event(self, t: float, y: np.array) -> SolveEvent:
+    def post_time_event(self, t: float, y: np.ndarray) -> SolveEvent:
         """
         For numerous-engine, this method saves the solution after a time-event, and continues the solver internal loop
 
@@ -159,7 +163,7 @@ class NumerousEngineModelInterface(Interface):
         return SolveEvent.NoneEvent
 
 
-def generate_numerous_engine_solver_model(model: Model) -> (NumerousEngineModel, NumerousEngineEventHandler):
+def generate_numerous_engine_solver_model(model: Model) -> tuple[NumerousEngineModel, NumerousEngineEventHandler]:
     """
     Method to generate the numerous-engine solver-model and its event handler
 
@@ -179,15 +183,14 @@ def generate_numerous_engine_solver_model(model: Model) -> (NumerousEngineModel,
 
     for event_ix, numerousevent in enumerate(model.events):
         state_event = event_factory.create_numerous_solver_event(numerousevent, event_ix, model)
-        state_events.append(state_event)
+        state_events.append(cast(SolverStateEvent, state_event))
 
     time_event_actions = model.generate_event_action_ast(model.timestamp_events)
 
-    time_events = []
+    time_events: list[TimeEvent] = []
     for event_ix, numerousevent in enumerate(model.timestamp_events):
         time_event = event_factory.create_numerous_solver_event(numerousevent, event_ix, model)
-        time_events.append(time_event)
-
+        time_events.append(cast(SolverTimestampedEvent | SolverPeriodicTimeEvent, time_event))
 
     # Extract time events
 
@@ -200,7 +203,7 @@ def generate_numerous_engine_solver_model(model: Model) -> (NumerousEngineModel,
     numerous_engine_model.add_time_events(time_events)
     numerous_engine_model.add_state_events(state_events)
 
-    numerous_event_handler = NumerousEngineEventHandler(model, model.numba_model)
+    numerous_event_handler = NumerousEngineEventHandler(model, model.compiled_model)
 
     return numerous_engine_model, numerous_event_handler
 
@@ -210,12 +213,16 @@ class EventFactory:
     Factory class for creating Numerous Solver events from :class:`~engine.numerous_events.NumerousEvent`
 
     """
+
     def _wrap_internal_event(self, ix: int, event_type: str):
         # don't use closure on event actions as it will not compile
-        assert event_type == "state" or event_type == "time", "unknown event type"
+        if event_type not in {"state", "time"}:
+            raise AssertionError("unknown event type")
 
         class BaseInternalEvent(SolverEvent):
-            def run_event_action(self, interface: NumerousEngineModelInterface, t: float, y: np.array) -> np.array:
+            def run_event_action(self, interface: Interface, t: float, y: np.ndarray) -> np.ndarray:
+                if TYPE_CHECKING:
+                    interface = cast(NumerousEngineModelInterface, interface)
                 vars = interface._get_variables()
                 if event_type == 'state':
                     modified_variables = interface.model.state_event_actions(t, vars, ix)
@@ -230,10 +237,11 @@ class EventFactory:
                 return states
 
         return BaseInternalEvent
-    def _wrap_external_event(self, model: Model, external_action_function: Callable, parent_path: str):
+
+    def _wrap_external_event(self, model: Model, external_action_function: Callable, parent_path: list[str] | None):
         # Use closure to wrap external event class
         class BaseExternalEvent(SolverEvent):
-            def run_event_action(self, interface: NumerousEngineModelInterface, t: float, y: np.array) -> np.array:
+            def run_event_action(self, interface: Interface, t: float, y: np.ndarray) -> np.ndarray:
                 model.update_local_variables()
                 variables = {tag: var.value for tag, var in model.path_to_variable.items()}
                 path_ = ""
@@ -244,21 +252,20 @@ class EventFactory:
                 for tag, value in variables.items():
                     model.path_to_variable[path_ + tag].value = value
                 model.update_all_variables()
-                states = interface.get_states()
-                return states
+                return interface.get_states()
 
         return BaseExternalEvent
 
     def _wrap_state_event(self, ix):
         class BaseStateEvent(SolverStateEvent):
-            def get_event_results(self, interface: NumerousEngineModelInterface, t: float, y: np.array) -> float:
+            def get_event_results(self, interface: Interface, t: float, y: np.ndarray) -> float:
                 vars = self._get_variables_modified(interface, t, y)
                 return interface.model.state_event_functions(t, vars)[ix]
 
-            def get_event_directions(self, interface: NumerousEngineModelInterface, t: float, y: np.array) -> int:
+            def get_event_directions(self, interface: Interface, t: float, y: np.ndarray) -> int:
                 return interface.model.state_event_directions[ix]
 
-            def _get_variables_modified(self, interface: NumerousEngineModelInterface, t, y_) -> np.array:
+            def _get_variables_modified(self, interface: Interface, t, y_) -> np.ndarray:
                 old_states = interface.get_states()
                 interface.set_states(y_)
 
@@ -268,10 +275,10 @@ class EventFactory:
 
         return BaseStateEvent
 
-    def create_numerous_solver_event(self, event_: Union[TimestampEvent, StateEvent], ix: int, model: Model) -> \
-        Union[SolverTimestampedEvent, SolverStateEvent, SolverPeriodicTimeEvent]:
+    def create_numerous_solver_event(self, event_: TimestampEvent | StateEvent, ix: int, model: Model) -> \
+            SolverTimestampedEvent | SolverStateEvent | SolverPeriodicTimeEvent:
         """
-        Factory method ot create a numerous solver event based on the type of
+        Factory method to create a numerous solver event based on the type of
         :class:`~engine.numerous_events.NumerousEvent` and it's properties (is_external, timestamps etc.)
 
         :param event_: The :class:`~engine.numerous_events.NumerousEvent` derived class
@@ -281,19 +288,20 @@ class EventFactory:
         :return:
 
         """
-        if type(event_) == TimestampEvent:
+        kwargs: dict[str, Any]
+        if isinstance(event_, TimestampEvent):
             event_type = 'time'
             if event_.periodicity:
                 baseclass = SolverPeriodicTimeEvent
-                kwargs = dict(id=event_.key, period=event_.periodicity, is_external=event_.is_external)
+                kwargs = {"id": event_.key, "period": event_.periodicity, "is_external": event_.is_external}
             else:
                 baseclass = SolverTimestampedEvent
-                kwargs = dict(id=event_.key, timestamps=event_.timestamps, is_external=event_.is_external)
+                kwargs = {"id": event_.key, "timestamps": event_.timestamps, "is_external": event_.is_external}
 
         else:
             event_type = 'state'
             baseclass = self._wrap_state_event(ix)
-            kwargs = dict(id=event_.key, is_external=event_.is_external)
+            kwargs = {"id": event_.key, "is_external": event_.is_external}
 
         new_event: type = self._new_event(ix, model, baseclass,
                                           is_external=event_.is_external,
@@ -302,10 +310,10 @@ class EventFactory:
 
         return new_event(**kwargs)
 
-    def _new_event(self, ix: int, model: Model, BaseEventClass: type, is_external: bool = False,
-                        external_action_function: Callable = None,
-                        parent_path: str = None, event_type: str = None) \
-            -> type(Union[SolverTimestampedEvent, SolverPeriodicTimeEvent]):
+    def _new_event(self, ix: int, model: Model, BaseEventClass, *, is_external: bool = False,
+                        external_action_function: Callable,
+                        parent_path: list[str] | None = None, event_type: str = "state") \
+            -> type[SolverTimestampedEvent | SolverStateEvent | SolverPeriodicTimeEvent]:
 
         ExternalBaseEvent = self._wrap_external_event(model, external_action_function, parent_path)
         InternalBaseEvent = self._wrap_internal_event(ix, event_type=event_type)
@@ -317,6 +325,5 @@ class EventFactory:
         @event
         class InternalNumerousEvent(BaseEventClass, InternalBaseEvent):
             pass
-
 
         return ExternalNumerousEvent if is_external else InternalNumerousEvent

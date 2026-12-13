@@ -1,15 +1,10 @@
-import pytest
-from numerous.multiphysics.equation_decorators import Equation
-from numerous.multiphysics.equation_base import EquationBase
-from numerous.engine.system.item import Item
-from numerous.engine.system import Subsystem, ConnectorTwoWay, ItemsStructure
-
 import numpy as np
+import pytest
 
-if __name__ == "__main__":
-    from numerous.engine import model, simulation
-    from time import time
-    from matplotlib import pyplot as plt
+from numerous.engine.system import ConnectorTwoWay, ItemsStructure, Subsystem
+from numerous.engine.system.item import Item
+from numerous.multiphysics.equation_base import EquationBase
+from numerous.multiphysics.equation_decorators import Equation
 
 
 class ThermalMass(EquationBase, Item):
@@ -18,7 +13,7 @@ class ThermalMass(EquationBase, Item):
     """
 
     def __init__(self, tag="tm", c=100, T0=20):
-        super(ThermalMass, self).__init__(tag)
+        super().__init__(tag)
 
         # define variables
 
@@ -32,7 +27,7 @@ class ThermalMass(EquationBase, Item):
 
     @Equation()
     def eval(self, scope):
-        scope.T_dot = scope.P/scope.c + scope.T*0
+        scope.T_dot = scope.P / scope.c + scope.T * 0
 
 
 class ThermalConductivityEq(EquationBase):
@@ -59,7 +54,6 @@ class ThermalConductivityEq(EquationBase):
         scope.P2 = scope.P
 
 
-
 class ThermalConductivity(ConnectorTwoWay):
     def __init__(self, tag="tmc", h=1):
         super().__init__(tag, side1_name='side1', side2_name='side2')
@@ -68,7 +62,7 @@ class ThermalConductivity(ConnectorTwoWay):
         thermal = self.create_namespace('thermal')
         thermal.add_equations([ThermalConductivityEq(h=h)])
 
-        # 2 Create variables H and mdot in side 1 adn 2
+        # 2 Create variables H and mdot in side 1 and 2
         # (side 1 represents a connection with one tank, with related liquid height H_1)
         # (side 1 represents a connection with the second tank, with related liquid height H_2)
         self.side1.thermal.create_variable(name='P')
@@ -78,20 +72,22 @@ class ThermalConductivity(ConnectorTwoWay):
         self.side2.thermal.create_variable(name='T')
 
         # Map variables between binding and internal variables for side 1 and 2
-        # This is needed to update the values of the variables in the binding according to the equtions of the items
+        # This is needed to update the values of the variables in the binding according to the equations of the items
         thermal.T1 = self.side1.thermal.T
         thermal.T2 = self.side2.thermal.T
 
-        #TODO: Test is failing because these mappings are missed by the engine
+        # TODO: Test is failing because these mappings are missed by the engine
         self.side1.thermal.P += thermal.P1
         self.side2.thermal.P += thermal.P2
 
+
 class ThermalSystem(Subsystem):
-    def __init__(self, tag, T0=[50, 150], n=1):
+    def __init__(self, tag, T0=None, n=1):
+        if T0 is None:
+            T0 = [50, 150]
         super().__init__(tag)
         thermalmasses = []
         thermalconductors = []
-        last_tm = None
         for i in range(n):
             # Create oscillator
             thermalmass = ThermalMass('thermalmass' + str(i), T0=T0[i])
@@ -100,48 +96,44 @@ class ThermalSystem(Subsystem):
         self.register_items(thermalmasses, tag="thermalmasses", structure=ItemsStructure.SET)
 
         for i in range(n):
-            if i>0:
-                tc = ThermalConductivity('tc'+str(i))
-                tc.bind(side1=thermalmasses[i-1], side2=thermalmasses[i])
-                #tc.side1.thermal.P += tc.thermal.P1
-                #tc.side2.thermal.P += tc.thermal.P2
+            if i > 0:
+                tc = ThermalConductivity('tc' + str(i))
+                tc.bind(side1=thermalmasses[i - 1], side2=thermalmasses[i])
+                # tc.side1.thermal.P += tc.thermal.P1
+                # tc.side2.thermal.P += tc.thermal.P2
                 thermalconductors.append(tc)
 
         # Register the items to the subsystem to make it recognize them.
         self.register_items(thermalconductors, tag="conductors", structure=ItemsStructure.SET)
 
 
-#def test_mapping():
+# def test_mapping():
 if __name__ == '__main__':
 
-    from numerous.engine import model, simulation
     from time import time
-    import numpy as np
-    n=2
-    T0=[150, 50]
+
+    from numerous.engine import model, simulation
+
+    n = 2
+    T0 = [150, 50]
     subsystem = ThermalSystem('system', n=n, T0=T0)
     # Define simulation
-    n=100
+    n = 100
     s = simulation.Simulation(model.Model(subsystem), t_start=0, t_stop=500.0, num=n, num_inner=1, max_step=1000)
     # Solve and plot
 
-    time_ = np.logspace(0,4,n)
+    time_ = np.logspace(0, 4, n)
     s.reset()
 
     t_last = 0
     tic = time()
     for t_ in time_:
-        #print('time: ',t_)
-        stop = s.step(t_-t_last)
+        # print('time: ',t_)
+        stop = s.step(t_ - t_last)
         if stop:
             break
-        t_last=t_
+        t_last = t_
     toc = time()
     s._complete()
-    print('solve time: ', toc-tic)
+    print('solve time: ', toc - tic)
     print(s.model.historian_df['time'])
-
-
-
-
-

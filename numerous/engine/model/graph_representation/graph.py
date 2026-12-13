@@ -3,9 +3,11 @@ from copy import copy
 
 import numpy as np
 from graphviz import Digraph
-from .utils import EdgeType, TemporaryKeyGenerator
-from .lower_graph import multi_replace, _Graph
+
 from numerous.utils import logger as log
+
+from .lower_graph import _Graph, multi_replace
+from .utils import EdgeType, TemporaryKeyGenerator
 
 tmp_generator = TemporaryKeyGenerator().generate
 
@@ -71,12 +73,12 @@ class Graph:
         self.nodes = []
         self.edges_c = []
         self.label = label
-        self.edges = np.ones((self.preallocate_items, 2), dtype=np.int32) * -1
+        self.edges: np.ndarray = np.ones((self.preallocate_items, 2), dtype=np.int32) * -1
         self.lower_graph = None
 
-        self.node_edges = None
+        self.node_edges = []
 
-        ##For equation arguments order.
+        # For equation arguments order.
         self.arg_metadata = []
         self.skipped_arg_metadata = []
 
@@ -90,7 +92,7 @@ class Graph:
         if not node.key:
             node.key = tmp_generator()
         if node.key not in self.node_map or ignore_existing:
-            if not node.key in self.node_map:
+            if node.key not in self.node_map:
 
                 node_n = self.node_counter
                 self.node_map[node.key] = node_n
@@ -111,8 +113,7 @@ class Graph:
         else:
             if not skip_existing:
                 raise ValueError(f'Node with key already in graph <{node.key}>')
-            else:
-                return self.node_map[node.key]
+            return self.node_map[node.key]
         return node_n
 
     def add_edge(self, edge: Edge):
@@ -141,7 +142,7 @@ class Graph:
     def clean(self):
         log.info('Cleaning eq graph')
         self.lower_graph = None
-        self.node_edges = None
+        self.node_edges = []
         return self
 
     def remove_edge(self, edge_n):
@@ -153,8 +154,7 @@ class Graph:
                 return False
             if getattr(node, attr) == val:
                 return True and not not_
-            else:
-                return False or not_
+            return False or not_
 
         return [node.node_n for node in filter(filter_function, self.nodes)]
 
@@ -173,19 +173,19 @@ class Graph:
             end_ix = start_ix
             end_ = start_
 
-        return zip(np.argwhere(end_ix), end_)
+        return zip(np.argwhere(end_ix), end_, strict=False)
 
-    def get_edges_type_for_node_filter(self, start_node: int = None, end_node: int = None, val=None):
+    def get_edges_type_for_node_filter(self, start_node: int | None = None, end_node: int | None = None, val=None):
         if start_node and end_node:
-            raise ValueError('arg cant have both start and end!')
+            raise ValueError('arg cannot have both start and end!')
         ix = []
         if not self.node_edges:
             self.build_node_edges()
 
-        if not start_node is None:
+        if start_node is not None:
             ix = self.node_edges[start_node][0]
 
-        if not end_node is None:
+        if end_node is not None:
             ix = self.node_edges[end_node][1]
 
         if start_node is None and end_node is None:
@@ -196,10 +196,7 @@ class Graph:
         def filter_function(edge):
             if edge.deleted:
                 return False
-            if edge.e_type == val:
-                return True
-            else:
-                return False
+            return edge.e_type == val
 
         ix_r = [edge.edge_n for edge in filter(filter_function, map(self.edges_c.__getitem__, ix))]
         return ix_r, [self.edges[i, :] for i in ix_r]
@@ -215,6 +212,7 @@ class Graph:
 
         if end_node:
             return end_node in self.edges[:, 1]
+        return None
 
     def clone(self):
         from copy import deepcopy
@@ -272,6 +270,7 @@ class Graph:
 
         if top_sort:
             self.lower_graph.topological_sort()
+        return self.lower_graph
 
     def graph_from_path(self, path):
         cg = Graph()
@@ -287,15 +286,14 @@ class Graph:
 
     def topological_nodes(self, ignore_cyclic=True):
         log.info('Starting topological sort')
-        if not self.lower_graph:
-            self.make_lower_graph()
+        lower_graph = self.lower_graph or self.make_lower_graph()
 
-        self.lower_graph.topological_sort()
+        lower_graph.topological_sort()
 
-        if self.lower_graph.cyclic_dependency >= 0:
+        if lower_graph.cyclic_dependency >= 0:
 
-            unsorted_nodes = set(self.lower_graph.nodes).difference(set(self.lower_graph.topological_sorted_nodes))
-            self.cyclic_path = self.lower_graph.cyclic_path
+            unsorted_nodes = set(lower_graph.nodes).difference(set(lower_graph.topological_sorted_nodes))
+            self.cyclic_path = lower_graph.cyclic_path
             if not ignore_cyclic:
                 cg = self.graph_from_path(self.cyclic_path)
                 cg.as_graphviz('cyclic', force=True)
@@ -303,18 +301,16 @@ class Graph:
                     print(" ".join([str(self.key_map[n]), '          ' + str(
                         self.nodes[n].file)]))
 
-                self.cyclic_dependency = self.lower_graph.cyclic_dependency
+                self.cyclic_dependency = lower_graph.cyclic_dependency
                 raise ValueError('Cyclic path detected: ', self.cyclic_path)
-            else:
-                self.lower_graph.topological_sorted_nodes[-len(unsorted_nodes):] = list(unsorted_nodes)
+            lower_graph.topological_sorted_nodes[-len(unsorted_nodes):] = list(unsorted_nodes)
 
         log.info("Topological sort finished")
-        return self.lower_graph.topological_sorted_nodes
+        return lower_graph.topological_sorted_nodes
 
     def get_dependants_graph(self, node):
-        if not self.lower_graph:
-            self.make_lower_graph()
-        nodes, edges = self.lower_graph.get_dependants_graph(np.array([node], np.int64))
+        lower_graph = self.lower_graph or self.make_lower_graph()
+        nodes, edges = lower_graph.get_dependants_graph(np.array([node], np.int64))
         return self.subgraph(nodes, edges)
 
     def replace_nodes_by_key(self, key, to_be_replaced):

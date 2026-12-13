@@ -1,9 +1,13 @@
-from datetime import datetime
 import time
+from datetime import datetime
+
 import numpy as np
 from numerous.solver.numerous_solver import NumerousSolver
-from numerous.engine.simulation.solver_interface import generate_numerous_engine_solver_model
+
 from numerous.engine.model import Model
+from numerous.engine.simulation.solver_interface import (
+    generate_numerous_engine_solver_model,
+)
 from numerous.utils import logger as log
 
 
@@ -26,7 +30,7 @@ class Simulation:
     """
 
     def __init__(self, model: Model, t_start: float = 0, t_stop: float = 20000, num: int = 1000,
-                 start_datetime: datetime = datetime.now(), **kwargs):
+                 start_datetime: datetime | None = None, **kwargs):
         """
             Creating a namespace.
 
@@ -64,7 +68,7 @@ class Simulation:
                                      use_jit=model.use_llvm, event_handler=numerous_engine_event_handler,
                                      **kwargs)
 
-        self.start_datetime = start_datetime
+        self.start_datetime = datetime.now() if start_datetime is None else start_datetime
         self.info = model.info["Solver"]
         self.info["Number of Equation Calls"] = 0
 
@@ -90,23 +94,23 @@ class Simulation:
         self.__init_step()
 
         self.model.historian_df = None
-        self.model.numba_model.historian_reinit()
+        self.model.compiled_model.historian_reinit()
 
-        self.model.numba_model.map_external_data(t_start)
-        self.model.numba_model.func(t_start, self.model.numba_model.get_states())
+        self.model.compiled_model.map_external_data(t_start)
+        self.model.compiled_model.func(t_start, self.model.compiled_model.get_states())
 
-        if self.model.numba_model.is_external_data_update_needed(t_start):
-            self.model.numba_model.is_external_data = self.model.external_mappings.load_new_external_data_batch(t_start)
-        if self.model.numba_model.is_external_data:
-            self.model.numba_model.update_external_data(self.model.external_mappings.external_mappings_numpy,
-                                                        self.model.external_mappings.external_mappings_time,
-                                                        self.model.external_mappings.t_max,
-                                                        self.model.external_mappings.t_min)
+        if self.model.compiled_model.is_external_data_update_needed(t_start):
+            self.model.compiled_model.is_external_data = self.model.external_mappings.load_new_external_data_batch(t_start)
+        if self.model.compiled_model.is_external_data:
+            self.model.compiled_model.update_external_data(self.model.external_mappings.external_mappings_numpy,
+                                                           self.model.external_mappings.external_mappings_time,
+                                                           self.model.external_mappings.t_max,
+                                                           self.model.external_mappings.t_min)
 
     def _complete(self):
 
-        list(map(lambda x: x.restore_variables_from_numba(self.model.numba_model,
-                                                          self.model.path_variables), self.model.callbacks))
+        for callback in self.model.callbacks:
+            callback.restore_variables_from_numba(self.model.compiled_model, self.model.path_to_variable)
         self.model.create_historian_df()
         self._run_after()
 

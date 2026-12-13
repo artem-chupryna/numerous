@@ -1,20 +1,23 @@
-from numerous.multiphysics.equation_base import EquationBase
+import pandas as pd
+from numerous.engine.simulation.solvers.base_solver import SolverType
+
+from numerous.engine import model, simulation
+from numerous.engine.system.external_mappings import (
+    ExternalMappingElement,
+    InterpolationType,
+)
 from numerous.engine.system.item import Item
+from numerous.engine.system.subsystem import Subsystem
+from numerous.multiphysics.equation_base import EquationBase
 from numerous.multiphysics.equation_decorators import Equation
 from numerous.utils.data_loader import InMemoryDataLoader
-from numerous.engine.system.subsystem import Subsystem
-from numerous.engine import model, simulation
-from numerous.engine.simulation.solvers.base_solver import SolverType
-from numerous.engine.system.external_mappings import ExternalMappingElement, InterpolationType
-
-import pandas as pd
 
 
 class Time(Item, EquationBase):
     def __init__(self,
                  tag='time'):
 
-        super(Time, self).__init__(tag)
+        super().__init__(tag)
 
         dn = self.create_namespace('default')
 

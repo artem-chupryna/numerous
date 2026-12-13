@@ -1,9 +1,9 @@
-from numerous.engine.variables import VariableType, SetOfVariables, Variable
 from numerous.engine.model.graph_representation.utils import EdgeType
 from numerous.engine.model.utils import NodeTypes
+from numerous.engine.variables import SetOfVariables, Variable, VariableType
 from numerous.utils.string_utils import d_u
 
-from .graph import Graph, Node, Edge
+from .graph import Edge, Graph, Node
 
 
 class TemporaryVar(Variable):
@@ -24,7 +24,7 @@ class TemporaryVar(Variable):
         return self.tag
 
 
-##should be inherited from SetOfVariables
+# should be inherited from SetOfVariables
 class TemporarySetVar:
 
     def __init__(self, id, set_var):
@@ -76,9 +76,9 @@ class MappingsGraph(Graph):
                 end_node=target, val=EdgeType.MAPPING)
             target_edges_indcs = target_edges_indcs_edge_type_target + target_edges_indcs_edge_type_mapping
             target_edges = target_edges_edge_type_target + target_edges_edge_type_mapping
-            for edge, edge_ix in zip(target_edges, target_edges_indcs):
+            for edge, edge_ix in zip(target_edges, target_edges_indcs, strict=False):
 
-                if not target in self.vars_assignments:
+                if target not in self.vars_assignments:
                     self.vars_assignments[target] = []
                     self.vars_assignments_mappings[target] = []
 
@@ -99,8 +99,8 @@ class MappingsGraph(Graph):
     def create_assignments(self, variables):
         from tqdm import tqdm
         temp_variables = {}
-        for ii, n in tqdm(enumerate(self.get_where_node_attr('node_type', NodeTypes.EQUATION)),
-                          desc="Creating assigments"):
+        for _ii, n in tqdm(enumerate(self.get_where_node_attr('node_type', NodeTypes.EQUATION)),
+                           desc="Creating assignments"):
             for i, e in self.get_edges_for_node(start_node=n):
                 va = e[1].copy()
                 if va in self.vars_assignments and len(self.vars_assignments[va]) > 1:
@@ -112,10 +112,8 @@ class MappingsGraph(Graph):
                     fake_sv = {}
                     svf = None
                     if isinstance(sv, SetOfVariables):
-                        tmp_var_counter = 0
                         tsv = TemporarySetVar(tmp_key, sv)
-                        for svi in sv.variables.values():
-                            tmp_var_counter += 1
+                        for tmp_var_counter, svi in enumerate(sv.variables.values(), start=1):
                             svf = TemporaryVar('tmp_var_' + str(tmp_var_counter), svi,
                                                svi.tag + '_' + str(sv.id), svi.set_var, svi.set_var_ix)
                             tsv.tmp_vars.append(svf)
@@ -145,7 +143,7 @@ class MappingsGraph(Graph):
                                          label=ns,
                                          ln=0, ast_type=None))
                 self.add_edge(Edge(start=nsn, end=a, e_type=EdgeType.TARGET))
-                for v, mappings in zip(vals, self.vars_assignments_mappings[a]):
+                for v, mappings in zip(vals, self.vars_assignments_mappings[a], strict=False):
                     self.add_edge(Edge(start=v, end=nsn, e_type=EdgeType.VALUE, mappings=mappings))
 
             elif a in self.vars_mappings:

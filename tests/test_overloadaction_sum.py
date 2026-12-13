@@ -1,15 +1,15 @@
-from numerous.engine.system import Item, Subsystem
-from numerous.multiphysics import EquationBase, Equation
-from numerous.engine.model import Model
-from numerous.engine.simulation import Simulation
 import numpy as np
 import pytest
-from pytest import approx
+
+from numerous.engine.model import Model
+from numerous.engine.simulation import Simulation
+from numerous.engine.system import Item, Subsystem
+from numerous.multiphysics import Equation, EquationBase
 
 
 class Item1(Item, EquationBase):
     def __init__(self, tag='item1'):
-        super(Item1, self).__init__(tag)
+        super().__init__(tag)
         self.t1 = self.create_namespace('t1')
         self.add_state('x', 1)
         self.add_parameter('tmp', 1)
@@ -25,7 +25,7 @@ class Item1(Item, EquationBase):
 
 class Subsystem1(Subsystem, EquationBase):
     def __init__(self, tag='subsystem1', item1=object):
-        super(Subsystem1, self).__init__(tag)
+        super().__init__(tag)
         self.t1 = self.create_namespace('t1')
         self.add_parameter('x_dot_mod', 0)
         self.add_parameter('x_2_dot_mod', 0)
@@ -41,7 +41,7 @@ class Subsystem1(Subsystem, EquationBase):
 
 class Item2(Item, EquationBase):
     def __init__(self, tag='item1'):
-        super(Item2, self).__init__(tag)
+        super().__init__(tag)
         self.t1 = self.create_namespace('t1')
         self.add_state('x', 1)
         self.add_state('x_2', 1)
@@ -57,7 +57,7 @@ class Item2(Item, EquationBase):
 
 class Subsystem2(Subsystem, EquationBase):
     def __init__(self, tag='subsystem1', item1=object):
-        super(Subsystem2, self).__init__(tag)
+        super().__init__(tag)
         self.t1 = self.create_namespace('t1')
         self.add_parameter('x_dot_mod', 0)
         self.add_parameter('x_2_dot_mod', 0)
@@ -76,7 +76,7 @@ class Subsystem2(Subsystem, EquationBase):
 
 class Subsystem3(Subsystem, EquationBase):
     def __init__(self, tag='subsystem1', item1=object):
-        super(Subsystem3, self).__init__(tag)
+        super().__init__(tag)
         item2 = Item1(tag="item2")
         self.t1 = self.create_namespace('t1')
         self.add_parameter('x_dot_mod', 0)
@@ -94,7 +94,7 @@ class Subsystem3(Subsystem, EquationBase):
 
 class System(Subsystem, EquationBase):
     def __init__(self, tag='system_overload', subsystem=object):
-        super(System, self).__init__(tag)
+        super().__init__(tag)
 
         self.register_items([subsystem])
 
@@ -124,7 +124,7 @@ def test_overloadaction_sum(system1, use_llvm):
     sim = Simulation(model, t_start=0, t_stop=10, num=100)
     sim.solve()
     df = sim.model.historian_df
-    assert approx(np.array(df['system1_overload.subsystem1.item1.t1.x'])) == expected_sol(np.linspace(0, 10, 101))
+    assert pytest.approx(np.array(df['system1_overload.subsystem1.item1.t1.x'])) == expected_sol(np.linspace(0, 10, 101))
 
 
 @pytest.mark.parametrize("use_llvm", [True, False])
@@ -133,7 +133,7 @@ def test_overloadaction_sum_chain_mapping(system3, use_llvm):
     sim = Simulation(model, t_start=0, t_stop=10, num=100)
     sim.solve()
     df = sim.model.historian_df
-    assert approx(np.array(df['system3_overload.subsystem1.item1.t1.x'])) == expected_sol(np.linspace(0, 10, 101))
+    assert pytest.approx(np.array(df['system3_overload.subsystem1.item1.t1.x'])) == expected_sol(np.linspace(0, 10, 101))
 
 
 @pytest.mark.parametrize("use_llvm", [True, False])
@@ -142,4 +142,4 @@ def test_overloadaction_sum_multiple(system2, use_llvm):
     sim = Simulation(model, t_start=0, t_stop=10, num=100)
     sim.solve()
     df = sim.model.historian_df
-    assert approx(np.array(df['system2_overload.subsystem1.item1.t1.x'])) == expected_sol(np.linspace(0, 10, 101))
+    assert pytest.approx(np.array(df['system2_overload.subsystem1.item1.t1.x'])) == expected_sol(np.linspace(0, 10, 101))

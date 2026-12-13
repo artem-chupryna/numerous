@@ -1,14 +1,11 @@
 import numpy as np
 import pytest
 
-from numerous.multiphysics.equation_decorators import Equation, NumerousFunction
-from numerous.multiphysics.equation_base import EquationBase
-from numerous.engine.system.item import Item
-from numerous.engine.system import Subsystem
 from numerous.engine import model, simulation
-
-
-
+from numerous.engine.system import Subsystem
+from numerous.engine.system.item import Item
+from numerous.multiphysics.equation_base import EquationBase
+from numerous.multiphysics.equation_decorators import Equation, NumerousFunction
 
 
 class SelfTest(EquationBase, Item):
@@ -95,7 +92,6 @@ def test_external_closure_0(use_llvm):
     assert s.model.historian_df['m_system.tm1.test_nm.x'][1] == expected
 
 
-
 @pytest.mark.parametrize("use_llvm", [False, True])
 def test_external_closure_2(use_llvm):
     model_ = model.Model(
@@ -132,6 +128,3 @@ def test_external_closure_4(use_llvm):
 
     expected = 44
     assert s.model.historian_df['m_system.tm3.test_nm.x'][1] == expected
-
-
-

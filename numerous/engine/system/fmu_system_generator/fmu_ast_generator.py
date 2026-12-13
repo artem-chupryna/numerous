@@ -11,16 +11,13 @@ NUMEROUS_FUNCTION = 'NumerousFunction'
 
 
 def generate_fmu_eval(input_args, zero_assign_ptrs, output_ptrs, parameters_return_idx, fmu_output_args):
-    args_lst = []
-    for arg_id in input_args:
-        if arg_id not in fmu_output_args:
-            args_lst.append(ast.arg(arg=arg_id))
+    args_lst = [ast.arg(arg=arg_id) for arg_id in input_args if arg_id not in fmu_output_args]
     args_lst.append(ast.arg(arg="_time"))
 
     args = ast.arguments(posonlyargs=[], args=args_lst, kwonlyargs=[],
                          kw_defaults=[], defaults=[])
 
-    zero_assigns = []
+    zero_assigns: list[ast.stmt] = []
     for zero_assign_ptr, arr_id in zero_assign_ptrs:
         shape = ast.Attribute(value=ast.Name(id=arr_id, ctx=ast.Load()), attr=SHAPE, ctx=ast.Load())
         dtype_kw = ast.Attribute(value=ast.Name(id=arr_id, ctx=ast.Load()), attr=DTYPE, ctx=ast.Load())
@@ -33,9 +30,7 @@ def generate_fmu_eval(input_args, zero_assign_ptrs, output_ptrs, parameters_retu
     for zero_assign_ptr, _ in zero_assign_ptrs:
         eq_call_args.append(add_address_as_void_pointer(zero_assign_ptr))
 
-    for arg_id in input_args:
-        if arg_id not in fmu_output_args:
-            eq_call_args.append(ast.Name(id=arg_id, ctx=ast.Load()))
+    eq_call_args.extend(ast.Name(id=arg_id, ctx=ast.Load()) for arg_id in input_args if arg_id not in fmu_output_args)
 
     eq_call_args.append(ast.Name(id="_time", ctx=ast.Load()))
     eq_expr = [ast.Expr(value=ast.Call(func=ast.Name(id=EQ_CALL), args=eq_call_args, keywords=[]))]
@@ -67,7 +62,7 @@ def dtype(id: str):
                        value=ast.Attribute(value=ast.Name(id=id, ctx=ast.Load()), attr=DTYPE, ctx=ast.Load()))
 
 
-def carray_call(ptr_arg: ast.expr, shape: ast.Attribute, dtype_kw: ast.keyword):
+def carray_call(ptr_arg: ast.expr, shape: ast.expr, dtype_kw: ast.keyword):
     return ast.Subscript(value=ast.Call(func=ast.Name(id=CARRAY, ctx=ast.Load()), args=[ptr_arg, shape],
                                         keywords=[dtype_kw]), slice=ast.Constant(value=0), ctx=ast.Store())
 
@@ -89,9 +84,7 @@ def _generate_pointer(attr):
 
 
 def list_from_var_order(var_order: list):
-    elts_ = []
-    for i_d in var_order:
-        elts_.append(ast.Constant(value=i_d))
+    elts_: list[ast.expr] = [ast.Constant(value=i_d) for i_d in var_order]
     return ast.List(elts_, ctx=ast.Load())
 
 
@@ -99,18 +92,17 @@ def generate_eval_llvm(assign_ptrs, output_args, states_idx, var_order: list, ou
     args_lst = [ast.arg(arg="event"), ast.arg(arg="term")]
     output_args_as_list = [item for t in output_args for item in t]
     for idx_o in output_idx:
-        for x in [item for item in assign_ptrs[idx_o]]:
-            output_args_as_list.append(x)
-    for assign_ptr, arr_id in assign_ptrs:
+        output_args_as_list.extend(list(assign_ptrs[idx_o]))
+    for _assign_ptr, arr_id in assign_ptrs:
         args_lst.append(ast.arg(arg=arr_id))
-    for assign_ptr, arr_id in assign_ptrs:
+    for assign_ptr, _arr_id in assign_ptrs:
         if assign_ptr in output_args_as_list:
             continue
         args_lst.append(ast.arg(arg=assign_ptr))
     args_lst.append(ast.arg(arg="t"))
     args = ast.arguments(posonlyargs=[], args=args_lst, kwonlyargs=[],
                          kw_defaults=[], defaults=[])
-    body = []
+    body: list[ast.stmt] = []
 
     body.append(ast.Assign(targets=[ast.Name(id='vr', ctx=ast.Store())],
                            value=ast.Call(func=ast.Attribute(value=ast.Name(id='np', ctx=ast.Load()), attr='array',
@@ -131,7 +123,7 @@ def generate_eval_llvm(assign_ptrs, output_args, states_idx, var_order: list, ou
 
     body.append(_generate_fet_real_expr())
     arg_elts = []
-    for idx, (assign_ptr, arr_id) in enumerate(assign_ptrs):
+    for idx, (assign_ptr, _arr_id) in enumerate(assign_ptrs):
         if assign_ptr in output_args_as_list:
             arg_elts.append(ast.Subscript(value=ast.Name(id='value', ctx=ast.Load()),
                                           slice=ast.Constant(value=idx), ctx=ast.Load()))
@@ -139,9 +131,7 @@ def generate_eval_llvm(assign_ptrs, output_args, states_idx, var_order: list, ou
             arg_elts.append(ast.Name(id=assign_ptr, ctx=ast.Load()))
 
     body.append(generate_set_fmi_update(arg_elts))
-    args_ = []
-    for state_idx in states_idx:
-        args_.append(ast.Name(id=assign_ptrs[state_idx][0], ctx=ast.Load()))
+    args_: list[ast.expr] = [ast.Name(id=assign_ptrs[state_idx][0], ctx=ast.Load()) for state_idx in states_idx]
     if len(args_) > 0:
         body.append(ast.Assign(targets=[ast.Name(id='value3', ctx=ast.Store())],
                                value=ast.Call(func=ast.Attribute(value=ast.Name(id='np', ctx=ast.Load()), attr='array',
@@ -166,7 +156,7 @@ def generate_eval_llvm(assign_ptrs, output_args, states_idx, var_order: list, ou
                                               ast.Name(id='term', ctx=ast.Load())], keywords=[])))
     body.append(_generate_fet_real_expr())
     return_elts = []
-    for idx, (assign_ptr, arr_id) in enumerate(assign_ptrs):
+    for idx, (_assign_ptr, arr_id) in enumerate(assign_ptrs):
         arr_id_n = ast.Name(id=arr_id, ctx=ast.Load())
         shape = ast.Tuple(elts=[ast.Constant(value=1)], ctx=ast.Load())
         dtype_kw = ast.Attribute(value=ast.Name(id='np', ctx=ast.Load()), attr='float64', ctx=ast.Load())
@@ -177,10 +167,10 @@ def generate_eval_llvm(assign_ptrs, output_args, states_idx, var_order: list, ou
                                       value=value, lineno=0))
 
     wrapper_args = [_generate_pointer('voidptr'), _generate_pointer('voidptr')]
-    for _, arr_id in assign_ptrs:
+    for _, _arr_id in assign_ptrs:
         wrapper_args.append(_generate_pointer('voidptr'))
 
-    for assign_ptr, arr_id in assign_ptrs:
+    for assign_ptr, _arr_id in assign_ptrs:
         if assign_ptr in output_args_as_list:
             continue
         wrapper_args.append(_generate_pointer('float64'))
@@ -202,38 +192,35 @@ def generate_eval_llvm(assign_ptrs, output_args, states_idx, var_order: list, ou
 
 def generate_eval_event(state_idx, len_q, var_order: list, event_id):
     args_lst = [ast.arg(arg="event_indicators"), ast.arg(arg="t")]
-    for state_id in state_idx:
-        args_lst.append(ast.arg(arg="y" + str(state_id)))
+    args_lst.extend(ast.arg(arg="y" + str(state_id)) for state_id in state_idx)
 
     args = ast.arguments(posonlyargs=[], args=args_lst, kwonlyargs=[],
                          kw_defaults=[], defaults=[])
-    body = [ast.Assign(targets=[ast.Name(id='value_event', ctx=ast.Store())],
-                       value=ast.Call(
-                           func=ast.Attribute(value=ast.Name(id='np', ctx=ast.Load()), attr='zeros', ctx=ast.Load()),
-                           args=[ast.Name(id='event_n', ctx=ast.Load())],
-                           keywords=[ast.keyword(arg='dtype',
+    body: list[ast.stmt] = [ast.Assign(targets=[ast.Name(id='value_event', ctx=ast.Store())],
+                                       value=ast.Call(
+        func=ast.Attribute(value=ast.Name(id='np', ctx=ast.Load()), attr='zeros', ctx=ast.Load()),
+        args=[ast.Name(id='event_n', ctx=ast.Load())],
+        keywords=[ast.keyword(arg='dtype',
                                                  value=ast.Attribute(value=ast.Name(id='np', ctx=ast.Load()),
                                                                      attr='float64', ctx=ast.Load()))]), lineno=0),
-            ast.Assign(targets=[ast.Name(id='vr', ctx=ast.Store())],
-                       value=ast.Call(func=ast.Attribute(value=ast.Name(id='np', ctx=ast.Load()), attr='array',
-                                                         ctx=ast.Load()),
-                                      args=[list_from_var_order(var_order)],
-                                      keywords=[ast.keyword(arg='dtype',
-                                                            value=ast.Attribute(value=ast.Name(id='np', ctx=ast.Load()),
-                                                                                attr='uint32', ctx=ast.Load()))]),
-                       lineno=0), ast.Assign(targets=[ast.Name(id='value', ctx=ast.Store())],
-                                             value=ast.Call(func=ast.Attribute(value=ast.Name(id='np', ctx=ast.Load()),
-                                                                               attr='zeros',
-                                                                               ctx=ast.Load()),
-                                                            args=[ast.Name(id='len_q', ctx=ast.Load())],
-                                                            keywords=[ast.keyword(arg='dtype', value=ast.Attribute(
-                                                                value=ast.Name(id='np', ctx=ast.Load()), attr='float64',
-                                                                ctx=ast.Load()))]), lineno=0),
-            _generate_fet_real_expr()]
+        ast.Assign(targets=[ast.Name(id='vr', ctx=ast.Store())],
+                                       value=ast.Call(func=ast.Attribute(value=ast.Name(id='np', ctx=ast.Load()), attr='array',
+                                                                         ctx=ast.Load()),
+                                                      args=[list_from_var_order(var_order)],
+                                                      keywords=[ast.keyword(arg='dtype',
+                                                                            value=ast.Attribute(value=ast.Name(id='np', ctx=ast.Load()),
+                                                                                                attr='uint32', ctx=ast.Load()))]),
+                                       lineno=0), ast.Assign(targets=[ast.Name(id='value', ctx=ast.Store())],
+                                                             value=ast.Call(func=ast.Attribute(value=ast.Name(id='np', ctx=ast.Load()),
+                                                                                               attr='zeros',
+                                                                                               ctx=ast.Load()),
+                                                                            args=[ast.Name(id='len_q', ctx=ast.Load())],
+                                                                            keywords=[ast.keyword(arg='dtype', value=ast.Attribute(
+                                               value=ast.Name(id='np', ctx=ast.Load()), attr='float64',
+                                               ctx=ast.Load()))]), lineno=0),
+        _generate_fet_real_expr()]
 
-    arg_elts = []
-    for idx in range(len_q):
-        arg_elts.append(ast.Name(id="y" + str(idx), ctx=ast.Load()))
+    arg_elts = [ast.Name(id="y" + str(idx), ctx=ast.Load()) for idx in range(len_q)]
 
     body.append(generate_set_fmi_update(arg_elts))
     body.append(ast.Expr(value=ast.Call(func=ast.Name(id='set_time', ctx=ast.Load()),
@@ -245,10 +232,8 @@ def generate_eval_event(state_idx, len_q, var_order: list, event_id):
                                               ast.Name(id='value_event', ctx=ast.Load()),
                                               ast.Name(id='event_n', ctx=ast.Load())],
                                         keywords=[])))
-    lst_arg = []
-    for i in range(len_q):
-        lst_arg.append(ast.Subscript(value=ast.Name(id='value', ctx=ast.Load()),
-                                     slice=ast.Constant(value=i), ctx=ast.Load()))
+    lst_arg: list[ast.expr] = [ast.Subscript(value=ast.Name(id='value', ctx=ast.Load()),
+                                             slice=ast.Constant(value=i), ctx=ast.Load()) for i in range(len_q)]
 
     body.append(ast.Assign(targets=[ast.Name(id='value2', ctx=ast.Store())],
                            value=ast.Call(func=ast.Attribute(value=ast.Name(id='np', ctx=ast.Load()), attr='array',
@@ -282,8 +267,7 @@ def generate_eval_event(state_idx, len_q, var_order: list, event_id):
 
     wrapper_args = [_generate_pointer('voidptr'), _generate_pointer('float64')]
 
-    for _ in range(len_q):
-        wrapper_args.append(_generate_pointer('float64'))
+    wrapper_args.extend(_generate_pointer('float64') for _ in range(len_q))
 
     wrapper = ast.Assign(targets=[ast.Name(id="event_ind_call_" + str(event_id), ctx=ast.Store())],
                          value=ast.Call(func=ast.Call(func=ast.Name(id='cfunc', ctx=ast.Load()),
@@ -299,24 +283,24 @@ def generate_eval_event(state_idx, len_q, var_order: list, event_id):
 
 
 def generate_njit_event_cond(states, id_, variables):
-    body = [ast.Assign(targets=[ast.Name(id='temp_addr', ctx=ast.Store())],
-                       value=ast.Call(func=ast.Name(id='address_as_void_pointer', ctx=ast.Load()),
-                                      args=[ast.Name(id='c_ptr', ctx=ast.Load())],
-                                      keywords=[]), lineno=0),
-            ast.Assign(targets=[ast.Subscript(value=ast.Call(func=ast.Name(id='carray', ctx=ast.Load()),
-                                                             args=[ast.Name(id='temp_addr', ctx=ast.Load()),
-                                                                   ast.Tuple(elts=[ast.Constant(value=1)],
-                                                                             ctx=ast.Load())],
-                                                             keywords=[ast.keyword(arg='dtype',
-                                                                                   value=ast.Attribute(
+    body: list[ast.stmt] = [ast.Assign(targets=[ast.Name(id='temp_addr', ctx=ast.Store())],
+                                       value=ast.Call(func=ast.Name(id='address_as_void_pointer', ctx=ast.Load()),
+                                                      args=[ast.Name(id='c_ptr', ctx=ast.Load())],
+                                                      keywords=[]), lineno=0),
+                            ast.Assign(targets=[ast.Subscript(value=ast.Call(func=ast.Name(id='carray', ctx=ast.Load()),
+                                                                             args=[ast.Name(id='temp_addr', ctx=ast.Load()),
+                                                                                   ast.Tuple(elts=[ast.Constant(value=1)],
+                                                                                             ctx=ast.Load())],
+                                                                             keywords=[ast.keyword(arg='dtype',
+                                                                                                   value=ast.Attribute(
                                                                                        value=ast.Name(id='np',
                                                                                                       ctx=ast.Load()),
                                                                                        attr='float64',
                                                                                        ctx=ast.Load()))]),
-                                              slice=ast.Constant(value=0), ctx=ast.Store())],
-                       value=ast.Constant(value=0), lineno=0)]
+                                                              slice=ast.Constant(value=0), ctx=ast.Store())],
+                                       value=ast.Constant(value=0), lineno=0)]
 
-    args = [ast.Name(id='temp_addr', ctx=ast.Load()), ast.Name(id='t', ctx=ast.Load())]
+    args: list[ast.expr] = [ast.Name(id='temp_addr', ctx=ast.Load()), ast.Name(id='t', ctx=ast.Load())]
 
     for idx, _ in enumerate(variables):
         args.append(
@@ -345,13 +329,12 @@ def generate_njit_event_cond(states, id_, variables):
                                                     kw_defaults=[], defaults=[]), body=body,
                                  decorator_list=[ast.Name(id='njit', ctx=ast.Load())], lineno=0)
 
-    body = []
+    body: list[ast.stmt] = []
 
-    elts = []
+    elts: list[ast.expr] = []
 
-    for var in variables:
-        elts.append(ast.Subscript(value=ast.Name(id='variables', ctx=ast.Load()),
-                                  slice=ast.Constant(value=var), ctx=ast.Load()))
+    elts.extend(ast.Subscript(value=ast.Name(id='variables', ctx=ast.Load()),
+                                  slice=ast.Constant(value=var), ctx=ast.Load()) for var in variables)
 
     body.append(ast.Assign(targets=[ast.Name(id='q', ctx=ast.Store())],
                            value=ast.Call(func=ast.Attribute(value=ast.Name(id='np', ctx=ast.Load()), attr='array',
@@ -373,7 +356,7 @@ def generate_njit_event_cond(states, id_, variables):
 
 
 def generate_set_fmi_update(arg_elts):
-    body = []
+    body: list[ast.stmt] = []
     body.append(ast.Assign(targets=[ast.Name(id='value1', ctx=ast.Store())],
                            value=ast.Call(func=ast.Attribute(value=ast.Name(id='np', ctx=ast.Load()), attr='array',
                                                              ctx=ast.Load()),
@@ -393,19 +376,16 @@ def generate_set_fmi_update(arg_elts):
 
 def generate_action_event(len_q: int, var_order: list):
     args_lst = [ast.arg(arg="t")]
-    for state_id in range(len_q):
-        args_lst.append(ast.arg(arg="y" + str(state_id)))
-    for id_ in range(len_q):
-        args_lst.append(ast.arg(arg="a_" + str(id_)))
+    args_lst.extend(ast.arg(arg="y" + str(state_id)) for state_id in range(len_q))
+    args_lst.extend(ast.arg(arg="a_" + str(id_)) for id_ in range(len_q))
 
     args = ast.arguments(posonlyargs=[], args=args_lst, kwonlyargs=[],
                          kw_defaults=[], defaults=[])
 
-    body = []
+    body: list[ast.stmt] = []
     arg_elts = []
 
-    for idx in range(len_q):
-        arg_elts.append(ast.Name(id="y" + str(idx), ctx=ast.Load()))
+    arg_elts.extend(ast.Name(id="y" + str(idx), ctx=ast.Load()) for idx in range(len_q))
 
     body.append(ast.Assign(targets=[ast.Name(id='vr', ctx=ast.Store())],
                            value=ast.Call(func=ast.Attribute(value=ast.Name(id='np', ctx=ast.Load()), attr='array',
@@ -453,24 +433,21 @@ def generate_action_event(len_q: int, var_order: list):
                                                                           ast.Name(id='value', ctx=ast.Load())],
                        keywords=[])))
 
-    for i in range(len_q):
-        body.append(ast.Assign(targets=[ast.Subscript(
-            value=ast.Call(func=ast.Name(id='carray', ctx=ast.Load()), args=[ast.Name(id='a_' + str(i), ctx=ast.Load()),
+    body.extend(ast.Assign(targets=[ast.Subscript(
+        value=ast.Call(func=ast.Name(id='carray', ctx=ast.Load()), args=[ast.Name(id='a_' + str(i), ctx=ast.Load()),
                                                                              ast.Tuple(elts=[ast.Constant(value=1)],
                                                                                        ctx=ast.Load())], keywords=[
                 ast.keyword(arg='dtype', value=ast.Attribute(value=ast.Name(id='np', ctx=ast.Load()), attr='float64',
                                                              ctx=ast.Load()))]),
-            slice=ast.Constant(value=0), ctx=ast.Store())],
-            value=ast.Subscript(value=ast.Name(id='value', ctx=ast.Load()),
-                                slice=ast.Constant(value=i), ctx=ast.Load()), lineno=0))
+        slice=ast.Constant(value=0), ctx=ast.Store())],
+        value=ast.Subscript(value=ast.Name(id='value', ctx=ast.Load()),
+                                slice=ast.Constant(value=i), ctx=ast.Load()), lineno=0) for i in range(len_q))
 
     wrapper_args = [_generate_pointer('float64')]
 
-    for _ in range(len_q):
-        wrapper_args.append(_generate_pointer('float64'))
+    wrapper_args.extend(_generate_pointer('float64') for _ in range(len_q))
 
-    for _ in range(len_q):
-        wrapper_args.append(_generate_pointer('voidptr'))
+    wrapper_args.extend(_generate_pointer('voidptr') for _ in range(len_q))
 
     wrapper = ast.Assign(targets=[ast.Name(id="event_ind_call", ctx=ast.Store())],
                          value=ast.Call(func=ast.Call(func=ast.Name(id='cfunc', ctx=ast.Load()),
@@ -486,10 +463,8 @@ def generate_action_event(len_q: int, var_order: list):
 
 
 def generate_event_action(len_q, variables):
-    body = []
-    for i in range(len_q):
-        body.append(ast.Assign(targets=[ast.Subscript(
-            value=ast.Call(func=ast.Name(id='carray', ctx=ast.Load()),
+    body: list[ast.stmt] = [ast.Assign(targets=[ast.Subscript(
+        value=ast.Call(func=ast.Name(id='carray', ctx=ast.Load()),
                            args=[ast.Call(func=ast.Name(id='address_as_void_pointer', ctx=ast.Load()),
                                           args=[ast.Name(id='a_e_ptr_' + str(i), ctx=ast.Load())],
                                           keywords=[]),
@@ -499,30 +474,27 @@ def generate_event_action(len_q, variables):
                                                  value=ast.Attribute(value=ast.Name(id='np', ctx=ast.Load()),
                                                                      attr='float64',
                                                                      ctx=ast.Load()))]),
-            slice=ast.Constant(value=0), ctx=ast.Store())], value=ast.Constant(value=0), lineno=0))
+        slice=ast.Constant(value=0), ctx=ast.Store())], value=ast.Constant(value=0), lineno=0) for i in range(len_q)]
 
-    args = [ast.Name(id='t', ctx=ast.Load())]
+    args: list[ast.expr] = [ast.Name(id='t', ctx=ast.Load())]
 
     for idx, _ in enumerate(variables):
         args.append(
             ast.Subscript(value=ast.Name(id='y', ctx=ast.Load()), slice=ast.Constant(value=idx), ctx=ast.Load()))
 
-    for i in range(len_q):
-        args.append(ast.Call(func=ast.Name(id='address_as_void_pointer', ctx=ast.Load()),
-                             args=[ast.Name(id='a_e_ptr_' + str(i), ctx=ast.Load())], keywords=[]))
+    args.extend(ast.Call(func=ast.Name(id='address_as_void_pointer', ctx=ast.Load()),
+                             args=[ast.Name(id='a_e_ptr_' + str(i), ctx=ast.Load())], keywords=[]) for i in range(len_q))
 
     body.append(ast.Expr(value=ast.Call(func=ast.Name(id='event_ind_call', ctx=ast.Load()), args=args, keywords=[])))
 
-    elts = []
-    for i in range(len_q):
-        elts.append(ast.Subscript(
-            value=ast.Call(func=ast.Name(id='carray', ctx=ast.Load()), args=[
-                ast.Call(func=ast.Name(id='address_as_void_pointer', ctx=ast.Load()),
+    elts: list[ast.expr] = [ast.Subscript(
+        value=ast.Call(func=ast.Name(id='carray', ctx=ast.Load()), args=[
+            ast.Call(func=ast.Name(id='address_as_void_pointer', ctx=ast.Load()),
                          args=[ast.Name(id='a_e_ptr_' + str(i), ctx=ast.Load())],
                          keywords=[]), ast.Tuple(elts=[ast.Constant(value=1)], ctx=ast.Load())], keywords=[
-                ast.keyword(arg='dtype', value=ast.Attribute(value=ast.Name(id='np', ctx=ast.Load()), attr='float64',
+            ast.keyword(arg='dtype', value=ast.Attribute(value=ast.Name(id='np', ctx=ast.Load()), attr='float64',
                                                              ctx=ast.Load()))]),
-            slice=ast.Constant(value=0), ctx=ast.Load()))
+        slice=ast.Constant(value=0), ctx=ast.Load()) for i in range(len_q)]
 
     body.append(ast.Return(value=ast.List(elts=elts, ctx=ast.Load())))
 
@@ -532,19 +504,18 @@ def generate_event_action(len_q, variables):
                                                                                defaults=[]),
                                        body=body, decorator_list=[ast.Name(id='njit', ctx=ast.Load())], lineno=0)
 
-    elts2 = []
+    elts2: list[ast.expr] = []
 
-    for state in variables:
-        elts2.append(ast.Subscript(value=ast.Name(id='variables', ctx=ast.Load()),
-                                   slice=ast.Constant(value=state), ctx=ast.Load()))
-    body2 = [ast.Assign(targets=[ast.Name(id='q', ctx=ast.Store())],
-                        value=ast.Call(func=ast.Attribute(value=ast.Name(id='np', ctx=ast.Load()),
-                                                          attr='array', ctx=ast.Load()),
-                                       args=[ast.List(elts=elts2, ctx=ast.Load())], keywords=[]), lineno=0),
-             ast.Assign(targets=[ast.Name(id='vars', ctx=ast.Store())],
-                        value=ast.Call(func=ast.Name(id='event_action', ctx=ast.Load()),
-                                       args=[ast.Name(id='t', ctx=ast.Load()), ast.Name(id='q', ctx=ast.Load())],
-                                       keywords=[]), lineno=0)]
+    elts2.extend(ast.Subscript(value=ast.Name(id='variables', ctx=ast.Load()),
+                                   slice=ast.Constant(value=state), ctx=ast.Load()) for state in variables)
+    body2: list[ast.stmt] = [ast.Assign(targets=[ast.Name(id='q', ctx=ast.Store())],
+                                        value=ast.Call(func=ast.Attribute(value=ast.Name(id='np', ctx=ast.Load()),
+                                                                          attr='array', ctx=ast.Load()),
+                                                       args=[ast.List(elts=elts2, ctx=ast.Load())], keywords=[]), lineno=0),
+                             ast.Assign(targets=[ast.Name(id='vars', ctx=ast.Store())],
+                                        value=ast.Call(func=ast.Name(id='event_action', ctx=ast.Load()),
+                                                       args=[ast.Name(id='t', ctx=ast.Load()), ast.Name(id='q', ctx=ast.Load())],
+                                                       keywords=[]), lineno=0)]
 
     for idx, var_id in enumerate(variables):
         body2.append(ast.Assign(targets=[
@@ -564,22 +535,12 @@ def generate_event_action(len_q, variables):
 
 
 def generate_eq_call(deriv_names, var_names, input_var_names_ordered, output_var_names_ordered, params_names):
-    elts = []
-    for d_name in deriv_names:
-        elts.append(ast.Attribute(value=ast.Name(id='scope', ctx=ast.Load()), attr=d_name, ctx=ast.Store()))
-    for d_name in params_names:
-        if d_name not in input_var_names_ordered:
-            elts.append(ast.Attribute(value=ast.Name(id='scope', ctx=ast.Load()), attr=d_name, ctx=ast.Store()))
+    elts: list[ast.expr] = [ast.Attribute(value=ast.Name(id='scope', ctx=ast.Load()), attr=d_name, ctx=ast.Store()) for d_name in deriv_names]
+    elts.extend(ast.Attribute(value=ast.Name(id='scope', ctx=ast.Load()), attr=d_name, ctx=ast.Store()) for d_name in params_names if d_name not in input_var_names_ordered)
 
-    if len(deriv_names) > 1:
-        trg = [ast.Tuple(elts=elts, ctx=ast.Store())]
-    else:
-        trg = [elts[0]]
+    trg: list[ast.expr] = [ast.Tuple(elts=elts, ctx=ast.Store())] if len(deriv_names) > 1 else [elts[0]]
 
-    args = []
-    for v_name in var_names:
-        if v_name not in output_var_names_ordered:
-            args.append(ast.Attribute(value=ast.Name(id='scope', ctx=ast.Load()), attr=v_name, ctx=ast.Load()))
+    args: list[ast.expr] = [ast.Attribute(value=ast.Name(id='scope', ctx=ast.Load()), attr=v_name, ctx=ast.Load()) for v_name in var_names if v_name not in output_var_names_ordered]
     args.append(ast.Attribute(value=ast.Name(id='scope', ctx=ast.Load()), attr="global_vars.t", ctx=ast.Load()))
 
     return ast.Module(body=[ast.FunctionDef(name='eval',

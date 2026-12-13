@@ -1,8 +1,7 @@
-from abc import ABC
-from typing import Tuple
+from abc import ABC, abstractmethod
 
-import pandas as pd
 import numpy as np
+import pandas as pd
 from pandas import DataFrame
 from pandas.errors import EmptyDataError
 
@@ -12,6 +11,7 @@ class DataLoader(ABC):
     def __init__(self):
         self.chunksize = 1000
 
+    @abstractmethod
     def load(self, df_id: str, t: float):
         pass
 
@@ -19,7 +19,7 @@ class DataLoader(ABC):
 class CSVDataLoader(DataLoader):
 
     def __init__(self, chunksize=1000):
-        super(CSVDataLoader, self).__init__()
+        super().__init__()
         self.chunksize = chunksize
         self.is_chunks = False
         self._skiprows = 0
@@ -55,13 +55,11 @@ class CSVDataLoader(DataLoader):
         return df
 
 
-
 class InMemoryDataLoader(DataLoader):
 
     def __init__(self, df):
-        super(InMemoryDataLoader, self).__init__()
+        super().__init__()
         self.df = df
 
     def load(self, df_id: str, t: float) -> DataFrame:
         return self.df
-

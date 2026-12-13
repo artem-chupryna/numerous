@@ -1,16 +1,15 @@
 import pytest
 
-from numerous.multiphysics.equation_decorators import Equation
-from numerous.multiphysics.equation_base import EquationBase
-from numerous.engine.system.item import Item
-from numerous.engine.system import Subsystem
 from numerous.engine import model, simulation
-
+from numerous.engine.system import Subsystem
+from numerous.engine.system.item import Item
+from numerous.multiphysics.equation_base import EquationBase
+from numerous.multiphysics.equation_decorators import Equation
 
 
 class IfTest2(EquationBase, Item):
     def __init__(self, tag="tm"):
-        super(IfTest2, self).__init__(tag)
+        super().__init__(tag)
         self.add_parameter('T1', 5)
         self.add_parameter('T2', 5)
         self.add_parameter('T3', 50)
@@ -24,12 +23,12 @@ class IfTest2(EquationBase, Item):
     @Equation()
     def eval(self, scope):
         c = 10
-        scope.T_i4 = (scope.T2 - 100) if scope.T3 > c else 1
+        scope.T_i4 = (scope.T2 - 100) if c < scope.T3 else 1
 
 
 class IfTest3(EquationBase, Item):
     def __init__(self, tag="tm"):
-        super(IfTest3, self).__init__(tag)
+        super().__init__(tag)
         self.add_parameter('T1', 5)
         self.add_parameter('T2', 5)
         self.add_parameter('T3', 50)
@@ -43,12 +42,12 @@ class IfTest3(EquationBase, Item):
     @Equation()
     def eval(self, scope):
         c = 100
-        scope.T_i4 = (scope.T2 - 100) if scope.T3 > c else 1
+        scope.T_i4 = (scope.T2 - 100) if c < scope.T3 else 1
 
 
 class IfTest4(EquationBase, Item):
     def __init__(self, tag="tm"):
-        super(IfTest4, self).__init__(tag)
+        super().__init__(tag)
         self.add_parameter('T1', 5)
         self.add_parameter('T2', 5)
         self.add_parameter('T3', 50)
@@ -62,7 +61,7 @@ class IfTest4(EquationBase, Item):
     @Equation()
     def eval(self, scope):
         c = 100
-        q = scope.T3 > c
+        q = c < scope.T3
         scope.T_i4 = (scope.T2 - 100) if q else 1
 
 

@@ -1,10 +1,7 @@
-from numerous.multiphysics.equation_decorators import Equation
-from numerous.multiphysics.equation_base import EquationBase
+from numerous.engine.system import ItemsStructure, Subsystem
 from numerous.engine.system.item import Item
-from numerous.engine.system import Subsystem, ItemsStructure
-
-if __name__ == "__main__":
-    from numerous.engine import model, simulation
+from numerous.multiphysics.equation_base import EquationBase
+from numerous.multiphysics.equation_decorators import Equation
 
 
 class Simple(EquationBase, Item):
@@ -13,7 +10,7 @@ class Simple(EquationBase, Item):
     """
 
     def __init__(self, tag="simple", x0=1, k=1):
-        super(Simple, self).__init__(tag)
+        super().__init__(tag)
 
         # define variables
         self.add_constant('k', k)
@@ -31,7 +28,9 @@ class Simple(EquationBase, Item):
 
 
 class SimpleSystem(Subsystem):
-    def __init__(self, tag, k=.1, n=1, x0=[0]):
+    def __init__(self, tag, k=.1, n=1, x0=None):
+        if x0 is None:
+            x0 = [0]
         super().__init__(tag)
         simples = []
         for i in range(n):

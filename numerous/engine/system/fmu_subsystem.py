@@ -1,26 +1,37 @@
-import types as ptypes
-import ctypes
 import ast
+import ctypes
+import types as ptypes
+from typing import Any
 
-import pandas
-from fmpy import read_model_description, extract
-
-from fmpy.fmi2 import FMU2Model, fmi2Boolean, fmi2EventInfo
-from fmpy.simulation import apply_start_values, Input
-from fmpy.util import auto_interval
-
-from numerous.engine.system.external_mappings import InterpolationType, ExternalMappingElement
-from numerous.engine.system.fmu_system_generator.fmu_functions_wrapper import get_fmu_functions
-from numerous.multiphysics import EquationBase, Equation, NumerousFunction
-
-from numerous.engine.system import Subsystem, ExternalMappingUnpacked
-from numba import cfunc, carray, types, njit
 import numpy as np
+import pandas
+from fmpy import extract, read_model_description
+from fmpy.fmi2 import FMU2Model, fmi2Boolean, fmi2EventInfo
+from fmpy.simulation import Input, apply_start_values
+from fmpy.util import auto_interval
+from numba import carray, cfunc, njit, types
 
-from numerous.engine.system.fmu_system_generator.fmu_ast_generator import generate_fmu_eval, generate_eval_llvm, \
-    generate_eval_event, generate_njit_event_cond, generate_action_event, generate_event_action, generate_eq_call
+from numerous.engine.system import ExternalMappingUnpacked, Subsystem
+from numerous.engine.system.external_mappings import (
+    ExternalMappingElement,
+    InterpolationType,
+)
+from numerous.engine.system.fmu_system_generator.fmu_ast_generator import (
+    generate_action_event,
+    generate_eq_call,
+    generate_eval_event,
+    generate_eval_llvm,
+    generate_event_action,
+    generate_fmu_eval,
+    generate_njit_event_cond,
+)
+from numerous.engine.system.fmu_system_generator.fmu_functions_wrapper import (
+    get_fmu_functions,
+)
 from numerous.engine.system.fmu_system_generator.utils import address_as_void_pointer
+from numerous.multiphysics import Equation, EquationBase, NumerousFunction
 from numerous.utils.data_loader import InMemoryDataLoader
+from numerous.utils.generated_code import execute_model_code
 
 
 def _replace_name_str(str_v):
@@ -31,7 +42,7 @@ class FMU_Subsystem(Subsystem, EquationBase):
     """
     """
 
-    def __init__(self, fmu_filename: str, tag: str, fmu_in: str = None, debug_output=False,
+    def __init__(self, fmu_filename: str, tag: str, fmu_in: str | None = None, debug_output=False,
                  import_all=False, fmu_logging=False):
         super().__init__(tag)
         self.model_description = None
@@ -52,6 +63,8 @@ class FMU_Subsystem(Subsystem, EquationBase):
         self.fmu_input = pandas.read_csv(fmu_in) if fmu_in is not None else None
         self.dataframe_aliases = {}
         model_description = read_model_description(fmu_filename, validate=validate)
+        if model_description.modelExchange is None:
+            raise ValueError("A model exchange FMU is required")
         self.model_description = model_description
         self.value_ref_used = self.set_variables(self.model_description)
         required_paths = ['resources', 'binaries/']
@@ -117,11 +130,11 @@ class FMU_Subsystem(Subsystem, EquationBase):
         get_event_indicators, enter_event_mode, \
         enter_cont_mode, newDiscreteStates = get_fmu_functions(fmu, fmu_logging=fmu_logging)
 
-        fmi2Terminate = getattr(fmu.dll, "fmi2Terminate")
+        fmi2Terminate = fmu.dll.fmi2Terminate
         fmi2Terminate.argtypes = [ctypes.c_void_p]
         fmi2Terminate.restype = ctypes.c_uint
 
-        fmi2FreeInstance = getattr(fmu.dll, "fmi2FreeInstance")
+        fmi2FreeInstance = fmu.dll.fmi2FreeInstance
         fmi2FreeInstance.argtypes = [ctypes.c_void_p]
         fmi2FreeInstance.restype = ctypes.c_uint
 
@@ -169,7 +182,7 @@ class FMU_Subsystem(Subsystem, EquationBase):
         input_var_names_ordered = []
         output_idx = []
         output_var_names_ordered = []
-        for idx, variable in enumerate(model_description.modelVariables):
+        for _idx, variable in enumerate(model_description.modelVariables):
             if variable.valueReference not in self.value_ref_used:
                 continue
             if variable.type == 'String':
@@ -206,10 +219,10 @@ class FMU_Subsystem(Subsystem, EquationBase):
             print(ast.unparse(module_func))
         code = compile(ast.parse(ast.unparse(module_func)), filename='fmu_eval', mode='exec')
 
-        namespace = {"carray": carray, "cfunc": cfunc, "types": types, "np": np, "len_q": len_q, "getreal": getreal,
-                     "component": component, "fmi2SetReal": fmi2SetReal, "set_time": set_time, "fmi2SetC": fmi2SetC,
-                     "completedIntegratorStep": completedIntegratorStep}
-        exec(code, namespace)
+        namespace: dict[str, Any] = {"carray": carray, "cfunc": cfunc, "types": types, "np": np, "len_q": len_q, "getreal": getreal,
+                                     "component": component, "fmi2SetReal": fmi2SetReal, "set_time": set_time, "fmi2SetC": fmi2SetC,
+                                     "completedIntegratorStep": completedIntegratorStep}
+        execute_model_code(code, namespace)
         equation_call = namespace["equation_call"]
 
         q = generate_fmu_eval(var_names_ordered, ptr_tuple_array,
@@ -229,7 +242,7 @@ class FMU_Subsystem(Subsystem, EquationBase):
         for i in range(len_q):
             namespace.update({"a" + str(i): var_array[i]})
             namespace.update({"a" + str(i) + "_ptr": ptr_var_array[i]})
-        exec(code, namespace)
+        execute_model_code(code, namespace)
 
         event_n = model_description.numberOfEventIndicators
         self.fmu_eval = namespace["fmu_eval"]
@@ -246,10 +259,10 @@ class FMU_Subsystem(Subsystem, EquationBase):
                 print(ast.unparse(module_func))
             code = compile(ast.parse(ast.unparse(module_func)), filename='fmu_eval', mode='exec')
             namespace = {"carray": carray, "event_n": event_n, "cfunc": cfunc, "types": types, "np": np, "len_q": len_q,
-                         "getreal": getreal,"completedIntegratorStep": completedIntegratorStep,
+                         "getreal": getreal, "completedIntegratorStep": completedIntegratorStep,
                          "component": component, "fmi2SetReal": fmi2SetReal, "set_time": set_time,
                          "get_event_indicators": get_event_indicators}
-            exec(code, namespace)
+            execute_model_code(code, namespace)
 
             f1, f2 = generate_njit_event_cond(var_states_ordered, i, var_names_ordered_ns)
             module_func = ast.Module(body=[f1, f2], type_ignores=[])
@@ -258,10 +271,10 @@ class FMU_Subsystem(Subsystem, EquationBase):
             code = compile(ast.parse(ast.unparse(module_func)), filename='fmu_eval_2', mode='exec')
             namespace = {"carray": carray, "event_n": event_n, "cfunc": cfunc, "types": types, "np": np,
                          "event_ind_call_" + str(i): namespace["event_ind_call_" + str(i)],
-                         "c_ptr": self._c_ptrs_a[i].ctypes.data,"completedIntegratorStep": completedIntegratorStep,
+                         "c_ptr": self._c_ptrs_a[i].ctypes.data, "completedIntegratorStep": completedIntegratorStep,
                          "component": component, "fmi2SetReal": fmi2SetReal, "set_time": set_time,
                          "njit": njit, "address_as_void_pointer": address_as_void_pointer}
-            exec(code, namespace)
+            execute_model_code(code, namespace)
             event_cond.append(namespace["event_cond_inner_" + str(i)])
             event_cond_2 = namespace["event_cond_" + str(i)]
             event_cond_2.lines = ast.unparse(ast.Module(body=[f2], type_ignores=[]))
@@ -277,17 +290,17 @@ class FMU_Subsystem(Subsystem, EquationBase):
         code = compile(ast.parse(ast.unparse(module_func)), filename='fmu_eval', mode='exec')
         namespace = {"carray": carray, "event_n": event_n, "cfunc": cfunc, "types": types, "np": np, "len_q": len_q,
                      "getreal": getreal,
-                     "q_a": q_ptr,"completedIntegratorStep": completedIntegratorStep,
+                     "q_a": q_ptr, "completedIntegratorStep": completedIntegratorStep,
                      "component": component, "enter_event_mode": enter_event_mode, "set_time": set_time,
                      "get_event_indicators": get_event_indicators, "newDiscreteStates": newDiscreteStates,
                      "enter_cont_mode": enter_cont_mode, "fmi2SetReal": fmi2SetReal}
-        exec(code, namespace)
+        execute_model_code(code, namespace)
         event_ind_call = namespace["event_ind_call"]
 
         ae_vars = []
         ae_ptrs = []
 
-        for i in range(len_q):
+        for _i in range(len_q):
             a_e = np.array([0], dtype=np.float64)
             ae_vars.append(a_e)
             ae_ptrs.append(a_e.ctypes.data)
@@ -302,14 +315,14 @@ class FMU_Subsystem(Subsystem, EquationBase):
 
                      "component": component, "enter_event_mode": enter_event_mode, "set_time": set_time,
                      "get_event_indicators": get_event_indicators, "event_ind_call": event_ind_call,
-                     "njit": njit,"completedIntegratorStep": completedIntegratorStep,
+                     "njit": njit, "completedIntegratorStep": completedIntegratorStep,
                      "address_as_void_pointer": address_as_void_pointer}
 
         for i in range(len_q):
             namespace.update({"a_e_" + str(i): ae_vars[i]})
             namespace.update({"a_e_ptr_" + str(i): ae_ptrs[i]})
 
-        exec(code, namespace)
+        execute_model_code(code, namespace)
         event_action = namespace["event_action"]
         event_action_2 = namespace["event_action_2"]
         event_action_2.lines = ast.unparse(ast.Module(body=[b1], type_ignores=[]))
@@ -321,7 +334,7 @@ class FMU_Subsystem(Subsystem, EquationBase):
                 print(ast.unparse(gec))
             code = compile(ast.parse(ast.unparse(gec)), filename='fmu_eval', mode='exec')
             namespace = {"Equation": Equation}
-            exec(code, namespace)
+            execute_model_code(code, namespace)
             result = namespace["eval"]
             result.lines = ast.unparse(gec)
             result.lineno = ast.parse(ast.unparse(gec)).body[0].lineno
@@ -354,10 +367,7 @@ class FMU_Subsystem(Subsystem, EquationBase):
             if variable.type == 'Boolean':
                 continue
             if variable in states:
-                if variable.start:
-                    start = variable.start
-                else:
-                    start = 0
+                start = variable.start or 0
                 value_ref_used.append(variable.valueReference)
                 self.add_state(_replace_name_str(variable.name), float(start), create_derivative=False)
                 continue
@@ -381,27 +391,23 @@ class FMU_Subsystem(Subsystem, EquationBase):
                             value_ref_used.append(variable.valueReference)
                             self.add_constant(_replace_name_str(variable.name), 0.0)
                 if variable.variability == 'discrete':
-                    if variable.start == "false":
-                        if self.import_all or variable.causality == 'input' or variable.causality == 'output':
-                            value_ref_used.append(variable.valueReference)
-                            self.add_parameter(_replace_name_str(variable.name), 0.0)
-                    if variable.start == "true":
-                        if self.import_all or variable.causality == 'input' or variable.causality == 'output':
-                            value_ref_used.append(variable.valueReference)
-                            self.add_parameter(_replace_name_str(variable.name), 1.0)
-                if variable.variability == 'tunable':
-                    if self.import_all or variable.causality == 'input' or variable.causality == 'output':
+                    if variable.start == "false" and (self.import_all or variable.causality == 'input' or variable.causality == 'output'):
                         value_ref_used.append(variable.valueReference)
-                        self.add_parameter(_replace_name_str(variable.name), float(variable.start))
-            else:
-                if not variable.derivative:
-                    if self.import_all or variable.causality == 'input' or variable.causality == 'output':
-                        value_ref_used.append(variable.valueReference)
-                        if variable.causality == 'input':
-                            input_ref.append(variable.valueReference)
-                        if variable.causality == 'output':
-                            output_ref.append(variable.valueReference)
                         self.add_parameter(_replace_name_str(variable.name), 0.0)
+                    if variable.start == "true" and (self.import_all or variable.causality == 'input' or variable.causality == 'output'):
+                        value_ref_used.append(variable.valueReference)
+                        self.add_parameter(_replace_name_str(variable.name), 1.0)
+                if variable.variability == 'tunable' and (self.import_all or variable.causality == 'input' or variable.causality == 'output'):
+                    value_ref_used.append(variable.valueReference)
+                    self.add_parameter(_replace_name_str(variable.name), float(variable.start))
+            else:
+                if not variable.derivative and (self.import_all or variable.causality == 'input' or variable.causality == 'output'):
+                    value_ref_used.append(variable.valueReference)
+                    if variable.causality == 'input':
+                        input_ref.append(variable.valueReference)
+                    if variable.causality == 'output':
+                        output_ref.append(variable.valueReference)
+                    self.add_parameter(_replace_name_str(variable.name), 0.0)
 
         # TODO another types and tunable
         for variable in model_description.modelVariables:

@@ -3,7 +3,7 @@ import pytest
 from numerous.engine.model import Model
 from numerous.engine.simulation import Simulation
 from numerous.engine.system import Item, Subsystem
-from tests.test_equations import TestEq_input, Test_Eq, TestEq_ground
+from tests.test_equations import Test_Eq, TestEq_ground, TestEq_input
 
 
 class TestItem(Item):
@@ -35,8 +35,7 @@ class S2N(Subsystem):
         super().__init__(tag)
         items = []
         input = TestItem('1', P=100, T=0, R=10)
-        for i in range(n):
-            items.append(T(str(i + 2), T=1, R=5))
+        items.extend(T(str(i + 2), T=1, R=5) for i in range(n))
         ground = G(str(n + 2), TG=10, RG=2)
 
         input.t1.T_o.add_mapping(items[0].t1.T)
@@ -55,8 +54,7 @@ class S2N(Subsystem):
                 items[item].t1.T_o.add_mapping(items[item + 1].t1.T)
 
         r_items = [input]
-        for i in items:
-            r_items.append(i)
+        r_items.extend(items)
         r_items.append(ground)
         self.register_items(r_items)
 
@@ -82,7 +80,7 @@ def test_clone_model_multiple():
 
 
 def test_clone_exception():
+    system = S2N("S2", 2)
+    model = Model(system)
     with pytest.raises(Exception, match="Model isn't clonable"):
-        system = S2N("S2", 2)
-        model = Model(system)
         model.clone()

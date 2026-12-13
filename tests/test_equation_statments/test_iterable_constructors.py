@@ -1,11 +1,11 @@
 import numpy as np
 import pytest
 
-from numerous.multiphysics.equation_decorators import Equation
-from numerous.multiphysics.equation_base import EquationBase
-from numerous.engine.system.item import Item
-from numerous.engine.system import Subsystem
 from numerous.engine import model, simulation
+from numerous.engine.system import Subsystem
+from numerous.engine.system.item import Item
+from numerous.multiphysics.equation_base import EquationBase
+from numerous.multiphysics.equation_decorators import Equation
 
 
 class ListTest(EquationBase, Item):
@@ -33,7 +33,7 @@ class SetTest(EquationBase, Item):
     @Equation()
     def eval(self, scope):
         s = {44, 2, 3}
-        scope.x = sorted(list(s))[2]
+        scope.x = sorted(s)[2]
 
 
 class System(Subsystem):

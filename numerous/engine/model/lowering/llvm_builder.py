@@ -1,22 +1,22 @@
-from __future__ import print_function
 
 import os
+from collections.abc import Callable
 from ctypes import CFUNCTYPE, POINTER, c_double, c_int64
-from typing import Optional, Dict, Callable
 
+import llvmlite.ir as ll
+import numpy as np
 from llvmlite.ir import LoadInstr
 from numba import carray, cfunc, njit
 from numpy import ndarray
 
+from numerous.engine.model.lowering.llvm_initializer import (
+    create_execution_engine,
+    llvm,
+    optimize_module,
+)
 from numerous.engine.model.lowering.utils import VariableArgument
-from numerous.utils import config, logger as log
-
-import numpy as np
-
-import llvmlite.ir as ll
-
-from numerous.engine.model.lowering.llvm_initializer import create_execution_engine, llvm, optimize_module
-
+from numerous.utils import config
+from numerous.utils import logger as log
 
 LISTING_FILEPATH = "tmp/listings/"
 LISTINGFILENAME = "_llvm_listing.ll"
@@ -27,8 +27,8 @@ class LLVMBuilder:
     Building an LLVM module.
     """
 
-    def __init__(self, initial_values: ndarray, variable_names: Dict[str, int], global_names: Dict[str, int],
-                 states: list[str], derivatives: list[str], system_tag: Optional[str] = ""):
+    def __init__(self, initial_values: ndarray, variable_names: dict[str, int], global_names: dict[str, int],
+                 states: list[str], derivatives: list[str], system_tag: str | None = ""):
         """
         initial_values - initial values of global variables array. Array should be ordered in  such way
          that all the derivatives are located in the tail.
@@ -103,20 +103,22 @@ class LLVMBuilder:
         self.builder.branch(self.bb_loop)
         self.builder.position_at_end(self.bb_loop)
 
-    def add_external_function(self, function: Callable, signature: str,
+    def add_external_function(self, function, signature: str | None,
                               number_of_args: int, target_ids: list[int],
-                              replacements: Optional[Dict] = None,
-                              replace_name: Optional[str] = None) -> Dict[str, str]:
+                              replacements: dict | None = None,
+                              replace_name: str | None = None) -> dict[str, str]:
         """
         Wrap the function and make it available in the LLVM module
         """
+        if signature is None:
+            raise ValueError("An LLVM callback requires a signature")
         f_c = cfunc(sig=signature)(function)
         name = f_c.native_name
         self.equations_llvm.append(f_c.inspect_llvm())
 
         self.callbacks.append(f_c)
         llvm.add_symbol(name, f_c.address)
-        llvm_signature = np.tile(ll.DoubleType(), number_of_args).tolist()
+        llvm_signature = [ll.DoubleType() for _ in range(number_of_args)]
         for i in target_ids:
             llvm_signature[i] = ll.DoubleType().as_pointer()
 
@@ -127,9 +129,9 @@ class LLVMBuilder:
         self.ext_funcs[name] = f_llvm
         return {function.__qualname__: name}
 
-    def generate(self, imports: Optional[list] = None,
-                 system_tag: Optional[str] = None,
-                 save_to_file: Optional[bool] = False) -> tuple[Callable, Callable, Callable]:
+    def generate(self, imports: list | None = None,
+                 system_tag: str | None = None,
+                 save_to_file: bool | None = False) -> tuple[Callable, Callable, Callable]:
 
         self.builder.position_at_end(self.bb_loop)
 
@@ -157,7 +159,7 @@ class LLVMBuilder:
 
         if save_to_file:
             self.equations_llvm.append(str(self.module))
-            for i, ll_code in enumerate(self.equations_llvm):
+            for _i, ll_code in enumerate(self.equations_llvm):
                 llmod_saved = llvm.parse_assembly(ll_code)
                 optimize_module(llmod_saved, speed_level=3)
                 self.equations_llvm_opt.append(str(llmod_saved))
@@ -292,7 +294,7 @@ class LLVMBuilder:
                 self._store_to_global_target(t.name, loaded_args_ptr[0])
         else:
             accum = self.builder.fadd(loaded_args_ptr[0], loaded_args_ptr[1])
-            for i, a in enumerate(loaded_args_ptr[2:]):
+            for _i, a in enumerate(loaded_args_ptr[2:]):
                 accum = self.builder.fadd(accum, a)
             for t in targets:
                 self._store_to_global_target(t.name, accum)
@@ -319,7 +321,7 @@ class LLVMBuilder:
         eptr = self.builder.gep(ptr, indices, name=target_name)
         self.values[target_name] = eptr
 
-    ##Should be moved to utils
+    # Should be moved to utils
     def _is_range_and_ordered(self, a_list):
         e = len(a_list)
         i = a_list[0]
@@ -327,21 +329,20 @@ class LLVMBuilder:
 
     def add_set_call(self, external_function_name: str, variable_name_arg_and_trg: list[list[str]],
                      targets_ids: list[int]):
-        ## TODO check allign
+        # TODO check alignment
         self.builder.position_at_end(self.bb_loop)
         number_of_ix_arg = len(variable_name_arg_and_trg[0])
-        number_of_ix_trg = len(targets_ids)
         size = len(variable_name_arg_and_trg)
         # order_arg = [self.variable_names[x] for x in list(itertools.chain(*variable_name_arg))]
         # order_trg = [self.variable_names[x] for x in list(itertools.chain(*variable_name_trg))]
         # if not ((self._is_range_and_ordered(order_arg)) and (self._is_range_and_ordered(order_trg))):
         #     raise ValueError("llvm set call arguments are not align.")
 
-        index_arg = (ll.IntType(64)(self.variable_names[variable_name_arg_and_trg[0][0]] - 1))
+        index_arg = (ll.IntType(64)(int(self.variable_names[variable_name_arg_and_trg[0][0]]) - 1))
         index_arg_ptr = self.builder.alloca(ll.IntType(64))
         self.builder.store(index_arg, index_arg_ptr)
 
-        ##crete new block
+        # crete new block
 
         size_ptr = ll.IntType(64)(size)
 
@@ -356,7 +357,6 @@ class LLVMBuilder:
         self.builder.position_at_end(loop_body)
 
         loaded_args = []
-        loaded_trgs = []
         for i1 in range(number_of_ix_arg):
             index_arg = self.builder.load(index_arg_ptr)
             index_arg = self.builder.add(index_arg, ll.IntType(64)(1), name="index_arg")
@@ -406,7 +406,7 @@ def bind_model_functions(engine, n_deriv, max_var, callbacks=()):
     # Numba embeds the raw addresses in machine code. Retain their owners
     # on each callable because callers can keep the accessors independently.
     for entry_point in (diff_, vars_r, vars_w):
-        entry_point._owners = (engine, callbacks)
+        entry_point.__dict__["_owners"] = (engine, callbacks)
 
     @njit('float64[:](float64[:],float64[:])')
     def diff(y, global_vars):

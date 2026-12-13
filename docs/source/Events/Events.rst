@@ -48,7 +48,7 @@ Here's an example code snippet that adds a state event to a system:
 
     system.add_event("hitground_event", hitground_event_fun, hitground_event_callback_fun)
 
-To add ``time event`` function  `` add_timestamp_event``  is used. We follow the same steps,
+To add ``time event`` function  ``add_timestamp_event``  is used. We follow the same steps,
 but instead of ``action`` function we specify ``timestep`` array or ``periodicity`` constant.
 
 .. note::

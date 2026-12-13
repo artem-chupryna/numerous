@@ -1,10 +1,9 @@
 import pytest
 
 from numerous.engine.model import Model
-
-from numerous.engine.system import Subsystem, ConnectorItem, Item, ConnectorTwoWay
-from numerous.multiphysics import EquationBase, Equation
-from tests.test_equations import TestEq_ground, Test_Eq, TestEq_input
+from numerous.engine.system import ConnectorItem, ConnectorTwoWay, Item, Subsystem
+from numerous.multiphysics import Equation, EquationBase
+from tests.test_equations import Test_Eq, TestEq_ground, TestEq_input
 
 
 @pytest.fixture
@@ -25,12 +24,11 @@ def test_eq1():
             self.add_constant('RG', 2)
 
         @Equation()
-        def eval(self,scope):
+        def eval(self, scope):
             scope.T1_dot = scope.P - (scope.T1 - scope.T2) / scope.R1
             scope.T2_dot = (scope.T1 - scope.T2) / scope.R1 - (scope.T2 - scope.T3) / scope.R2
             scope.T3_dot = (scope.T2 - scope.T3) / scope.R2 - (scope.T3 - scope.T4) / scope.R3
             scope.T4_dot = (scope.T3 - scope.T4) / scope.R3 - (scope.T4 - scope.TG) / scope.RG
-
 
     return TestEq1(P=100)
 
@@ -60,7 +58,7 @@ def ms1(simple_item):
 
 @pytest.fixture
 def ms2():
-    class I(Item, EquationBase):
+    class InputItem(Item, EquationBase):
         def __init__(self, tag, P, T, R):
             super().__init__(tag)
             self.t1 = self.create_namespace('t1')
@@ -69,7 +67,6 @@ def ms2():
             self.add_state('T', T)
             self.add_constant('R', R)
             self.t1.add_equations([self])
-
 
         @Equation()
         def eval(self, scope):
@@ -93,11 +90,11 @@ def ms2():
         def __init__(self, tag):
             super().__init__(tag)
 
-            input = I('1', P=100, T=0, R=10)
+            input = InputItem('1', P=100, T=0, R=10)
             item1 = T('2', T=0, R=5)
             item2 = T('3', T=0, R=3)
             item3 = T('4', T=0, R=2)
-            ## RG is redundant we use item3.R as a last value of R in a chain
+            # RG is redundant we use item3.R as a last value of R in a chain
             ground = G('5', TG=10, RG=2)
 
             input.t1.T_o.add_mapping(item1.t1.T)
@@ -123,20 +120,18 @@ def ms2():
     return S2('S2_nm')
 
 
-
-
 @pytest.fixture
 def ms3():
-    class I(ConnectorItem):
+    class InputItem(ConnectorItem):
         def __init__(self, tag, P, T, R):
-            super(I, self).__init__(tag)
+            super().__init__(tag)
 
             self.create_binding('output')
 
             t1 = self.create_namespace('t1')
 
             t1.add_equations([TestEq_input(P=P, T=T, R=R)])
-            ##this line has to be after t1.add_equations since t1 inside output is created there
+            # this line has to be after t1.add_equations since t1 inside output is created there
             self.output.t1.create_variable(name='T')
             t1.T_o = self.output.t1.T
 
@@ -150,7 +145,7 @@ def ms3():
             t1.R_i = self.input.t1.R
             t1.T_i = self.input.t1.T
 
-            ##we ask for variable T
+            # we ask for variable T
             t1.T_o = self.output.t1.T
 
     class G(Item):
@@ -160,12 +155,11 @@ def ms3():
             t1 = self.create_namespace('t1')
             t1.add_equations([TestEq_ground(TG=TG, RG=RG)])
 
-
     class S3(Subsystem):
         def __init__(self, tag):
             super().__init__(tag)
 
-            input = I('1', P=100, T=0, R=10)
+            input = InputItem('1', P=100, T=0, R=10)
             item1 = T('2', T=0, R=5)
             item2 = T('3', T=0, R=3)
             item3 = T('4', T=0, R=2)
@@ -191,6 +185,7 @@ def test_model_without_update(ms3):
     assert n_m.read_variables()[m1.path_to_variable["S3_nm.3.t1.R"].llvm_idx] == 3.0
     assert n_m.read_variables()[m1.path_to_variable["S3_nm.4.t1.R"].llvm_idx] == 2.0
 
+
 @pytest.mark.skip(reason="Functionality not implemented in current version")
 def test_model_with_update(ms3):
     m1 = Model(ms3)
@@ -200,5 +195,3 @@ def test_model_with_update(ms3):
     assert n_m.path_variables["S3_nm.2.t1.R"] == 5
     assert n_m.path_variables["S3_nm.3.t1.R"] == 3
     assert n_m.path_variables["S3_nm.4.t1.R"] == 2
-
-

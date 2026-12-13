@@ -1,8 +1,11 @@
 import pytest
 
-from numerous.engine.variables import _VariableFactory, VariableType, VariableDescription
-from tests.test_equations import *
-
+from numerous.engine.variables import (
+    VariableDescription,
+    VariableType,
+    _VariableFactory,
+)
+from tests.test_equations import TestEq_dictState
 
 
 @pytest.fixture

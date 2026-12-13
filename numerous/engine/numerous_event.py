@@ -1,5 +1,7 @@
+from collections.abc import Callable
+
 import numpy as np
-from typing import Optional, Callable, Dict, List, Tuple
+
 
 class ParsedEventFunction:
     def __init__(self, func, ast_func, closure_variables):
@@ -7,11 +9,14 @@ class ParsedEventFunction:
         self.ast_func = ast_func
         self.closure_variables = closure_variables
 
+
 class Condition(ParsedEventFunction):
     type = 'condition'
 
+
 class Action(ParsedEventFunction):
     type = 'action'
+
 
 class NumerousEvent:
     """
@@ -20,9 +25,10 @@ class NumerousEvent:
     key: str
     compiled: bool
     is_external: bool
-    compiled_functions: Optional[Dict[str, Callable]]
+    compiled_functions: dict[str, Callable] | None
     action: Action
-    parent_path: Optional[List[str]]
+    parent_path: list[str] | None
+
 
 class StateEvent(NumerousEvent):
     """
@@ -31,8 +37,8 @@ class StateEvent(NumerousEvent):
     """
 
     def __init__(self, key: str, condition: Condition, action: Action, direction: int, compiled: bool = False,
-                 terminal: bool = False, compiled_functions = None,
-                 is_external: bool = False, parent_path: Optional[List[str]] = None):
+                 terminal: bool = False, compiled_functions=None,
+                 is_external: bool = False, parent_path: list[str] | None = None):
         """
 
         :param key: an identifier
@@ -63,8 +69,9 @@ class TimestampEvent(NumerousEvent):
     A variant of :class:`~engine.numerous_event.NumerousEvent` which is used to generate time stamp events. This is used
     internally in numerous engine.
     """
-    def __init__(self, key: str, action: Action, timestamps: list = None, periodicity: float = None,
-                 compiled_functions=None, is_external: bool=False, parent_path: list[str] = None):
+
+    def __init__(self, key: str, action: Action, timestamps: list | np.ndarray | None = None, periodicity: float | None = None,
+                 compiled_functions=None, is_external: bool = False, parent_path: list[str] | None = None):
         """
         initialization function for time stamped events
 
@@ -83,17 +90,15 @@ class TimestampEvent(NumerousEvent):
         self.action = action
         self.compiled_functions = compiled_functions
 
-        assert not (periodicity and timestamps), "you cannot specify both timestamps and periodicity for a " \
-                                                 "time-stamp event"
-
-        assert not (not timestamps and not periodicity), "you must specify at least timestamps or periodicity"
-        assert isinstance(timestamps, list) or isinstance(timestamps, np.ndarray) or not timestamps, \
-            "timestamps must be list or np array"
+        if timestamps is not None and not isinstance(timestamps, (list, np.ndarray)):
+            raise AssertionError("timestamps must be list or np array")
+        has_timestamps = timestamps is not None and len(timestamps) > 0
+        if periodicity and has_timestamps:
+            raise AssertionError("you cannot specify both timestamps and periodicity for a time-stamp event")
+        if not periodicity and not has_timestamps:
+            raise AssertionError("you must specify at least timestamps or periodicity")
 
         self.timestamps = np.array(timestamps) if isinstance(timestamps, list) else timestamps
         self.periodicity = periodicity
         self.is_external = is_external
         self.parent_path = parent_path
-
-
-

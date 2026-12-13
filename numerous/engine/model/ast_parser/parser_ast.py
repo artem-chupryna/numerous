@@ -1,12 +1,15 @@
 import ast
+from copy import deepcopy
 from textwrap import dedent
 
-from numerous.engine.variables import Variable
-from numerous.engine.model.ast_parser.ast_visitor import ast_to_graph, connect_equation_node
-from numerous.engine.model.graph_representation import Graph, EdgeType, Node, Edge
+from numerous.engine.model.ast_parser.ast_visitor import (
+    ast_to_graph,
+    connect_equation_node,
+)
+from numerous.engine.model.graph_representation import Edge, EdgeType, Graph, Node
 from numerous.engine.model.utils import NodeTypes
+from numerous.engine.variables import Variable
 from numerous.utils import logger as log
-from copy import deepcopy
 
 
 class ParsedEquation:
@@ -20,21 +23,11 @@ class ParsedEquation:
 
 
 def attr_ast(attr):
-    attr_ = attr.split('.')
-    if len(attr_) > 1:
-        prev = None
-        attr_str = attr_[-1]
-        attr_ = attr_[:-1]
-        for a in attr_:
-            if not prev:
-                prev = ast.Name(id=a)
-            else:
-                prev = ast.Attribute(attr=a, value=prev)
-
-        attr_ast = ast.Attribute(attr=attr_str, value=prev)
-    else:
-        attr_ast = ast.Name(id=attr_[0])
-    return attr_ast
+    head, *parts = attr.split('.')
+    result: ast.expr = ast.Name(id=head)
+    for part in parts:
+        result = ast.Attribute(attr=part, value=result)
+    return result
 
 
 # Add nodes and edges to a graph
@@ -84,7 +77,9 @@ def qualify_equation(prefix, g, tag_vars, eq_class, eq_current):
 
     replacements = {}
     refer_to_self = False
-    import inspect, hashlib, json
+    import hashlib
+    import inspect
+    import json
 
     closure_vars = inspect.getclosurevars(eq_class)
 
@@ -94,11 +89,10 @@ def qualify_equation(prefix, g, tag_vars, eq_class, eq_current):
 
     for n in g.nodes:
 
-        if (f := n.func) is not None and hasattr(f, 'value'):
-            if f.value.id == 'self':
-                refer_to_self = True
-                obj = getattr(eq_class.__self__, f.attr)
-                replacements[n.id] = obj
+        if ((f := n.func) is not None and hasattr(f, 'value')) and f.value.id == 'self':
+            refer_to_self = True
+            obj = getattr(eq_class.__self__, f.attr)
+            replacements[n.id] = obj
 
     eq_key = 'var_' + eq_current
 
@@ -163,7 +157,7 @@ def parse_eq(model_namespace, item_id, mappings_graph: Graph, variables,
 
                         for i, b in enumerate(gb.edges_attr['branches'][:g.edge_counter]):
 
-                            for ak in a.keys():
+                            for ak in a:
                                 if ak in b and b[ak] != a[ak]:
                                     gb.remove_edge(i)
 
@@ -182,10 +176,7 @@ def parse_eq(model_namespace, item_id, mappings_graph: Graph, variables,
                                                                                  eq_key)
 
             if len(replacements) > 0:
-                if refer_to_self:
-                    eq_key__ = eq_key_
-                else:
-                    eq_key__ = eq_key
+                eq_key__ = eq_key_ if refer_to_self else eq_key
 
                 parsed_eq_branches[eq_key__] = ParsedEquation(
                     parsed_eq_branches[eq_key].eq, parsed_eq_branches[eq_key].dsource, parsed_eq_branches[eq_key].graph,

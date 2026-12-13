@@ -1,45 +1,43 @@
 # #We can have multiple equation_function in same equation class. Since equation_functions that is decorated as
 # differential equations should be treated differently we have two types of decorators.
+import inspect
 import uuid
 from functools import wraps
-import inspect
 from textwrap import dedent
+
 from numba import njit
 
+from numerous.utils.generated_code import execute_model_code
 
-class NumerousFunction(object):
+
+class NumerousFunction:
     def __init__(self, signature=None):
         self.id = str(uuid.uuid4())
         self.signature = signature
 
     def __call__(self, func):
-        njited_func = njit(func)
-        return njited_func
+        return njit(func)
 
 
-class Equation(object):
+class Equation:
 
     def __init__(self):
         self.id = str(uuid.uuid4())
 
-    def __call__(self, func):
+    def __call__(self, func, /):
         @wraps(func)
         def wrapper(self, scope):
             func(self, scope)
 
+        metadata = wrapper.__dict__
+        metadata.update(_equation=True, id=self.id, file=inspect.getfile(func), name=func.__name__)
         if hasattr(func, '__self__'):
-            wrapper.__self__ = func.__self__
-
-        wrapper._equation = True
-
-        wrapper.id = self.id
+            metadata["__self__"] = func.__self__
         try:
-            wrapper.lines = inspect.getsource(func)
-            wrapper.lineno = inspect.getsourcelines(func)[1]
+            metadata["lines"] = inspect.getsource(func)
+            metadata["lineno"] = inspect.getsourcelines(func)[1]
         except OSError:
             pass
-        wrapper.file = inspect.getfile(func)
-        wrapper.name = func.__name__
         self.name = func.__name__
         return wrapper
 
@@ -52,29 +50,22 @@ def add_equation(host, func):
 
 
 def dedent_code(code):
-    tries = 0
-    while tries < 10:
-        try:
-            dsource = dedent(dsource)
-
-            break
-        except IndentationError:
-
-            tries += 1
-            if tries > 10 - 1:
-                print(dsource)
-                raise
+    return dedent(code)
 
 
 class InlineEquation(Equation):
 
-    def __call__(self, func_name, func_source, namespace={}):
+    def __call__(self, func_name, func_source=None, namespace=None):
+        if func_source is None:
+            return super().__call__(func_name)
+        if namespace is None:
+            namespace = {}
         self.name = func_name
         tries = 0
         while tries < 10:
             try:
                 func_source = dedent(func_source)
-                exec(func_source, namespace)
+                execute_model_code(func_source, namespace)
                 break
             except IndentationError:
 
@@ -89,21 +80,16 @@ class InlineEquation(Equation):
         def wrapper(self, scope):
             func(self, scope)
 
-        wrapper.name = func_name
-        wrapper._equation = True
-        wrapper.lines = func_source
-        wrapper.id = self.id
-        # a = inspect.getsourcelines(func)
-        wrapper.lineno = 0
-        wrapper.file = 'dynamic.py'
-        # wrapper.i = self.i
+        wrapper.__dict__.update(name=func_name, _equation=True, lines=func_source,
+                                id=self.id, lineno=0, file='dynamic.py')
         return wrapper
 
 
 class DifferentialEquation(Equation):
 
     def __init__(self, func):
-        super().__init__(func)
+        super().__init__()
+        self.func = func
 
     def __call__(self, scope):
         scope.apply_differential_equation_rules(True)

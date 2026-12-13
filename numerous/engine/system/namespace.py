@@ -1,10 +1,16 @@
 import logging
 import uuid
+
 import deprecation
 
+from numerous.engine.variables import (
+    SetOfVariables,
+    Variable,
+    VariableDescription,
+    _VariableFactory,
+)
 from numerous.multiphysics import EquationBase
 from numerous.utils.dict_wrapper import _DictWrapper
-from numerous.engine.variables import Variable, VariableDescription, _VariableFactory, SetOfVariables
 
 
 class VariableNamespaceBase:
@@ -13,16 +19,16 @@ class VariableNamespaceBase:
 
     """
 
-    def __init__(self, item, tag, is_connector=False, _id=uuid.uuid1()):
+    def __init__(self, item, tag, is_connector=False, _id=None):
         self.items = [item.id]
         self.is_connector = is_connector
         self.item = item
-        self.set_variables = []
-        self.id = str(_id)
+        self.set_variables = {}
+        self.id = str(uuid.uuid1() if _id is None else _id)
         # self.variable_scope = []
-        ## -1 outgoing
-        ## 0 no mapping
-        ## Currently only used in SetNamespace
+        # -1 outgoing
+        # 0 no mapping
+        # Currently only used in SetNamespace
         self.mappings = []
         self.tag = tag
         self.path = [tag]
@@ -32,7 +38,7 @@ class VariableNamespaceBase:
         self.variable_scope = [self.variables]
         self.registered = False
         self.part_of_set = False
-        ## if it is part of set it will be ignored during assembly.
+        # if it is part of set it will be ignored during assembly.
         # print('creating ns with tag: ',tag)
 
     def get_path_dot(self):
@@ -100,10 +106,9 @@ class VariableNamespaceBase:
                 returns a variable matching description or None
 
         """
-        if var_tag in self.variables.internal_dict.keys():
+        if var_tag in self.variables.internal_dict:
             return self.variables.internal_dict[var_tag]
-        else:
-            return None
+        return None
 
     def register_variable(self, variable, tag_count=""):
         """
@@ -115,15 +120,16 @@ class VariableNamespaceBase:
             Variable to be registered.
 
         """
-        if (variable.tag + tag_count) not in self.variables.keys():
+        if (variable.tag + tag_count) not in self.variables:
             self.variables[variable.tag + tag_count] = variable
 
             variable.path.extend_path(variable.id, self.id, self.tag)
             variable.path.extend_path(self.id, self.item.id, self.item.tag)
 
         else:
-            logging.warning("Variable {0} is already in namespace {1} of item {2}".format(variable.tag,
-                                                                                          self.tag, self.item.tag))
+            logging.getLogger(__name__).warning(
+                "Variable %s is already in namespace %s of item %s", variable.tag, self.tag, self.item.tag
+            )
             # we overwrite constant < parameters < state
             if self.variables[variable.tag].value < variable.value:
                 self.variables[variable.tag] = variable
@@ -200,16 +206,13 @@ class SetNamespace(VariableNamespace):
         self.items.append(item)
         item_ix = self.items_id.index(ns.item.id)
         for variable in ns.variables:
-            if variable.tag not in self.set_variables.keys():
+            if variable.tag not in self.set_variables:
                 self.set_variables[variable.tag] = SetOfVariables(variable.tag, self.item.tag, ns.tag)
             self.set_variables[variable.tag].add_variable(variable)
             variable.set_var_ix = item_ix
 
     def get_flat_variables(self):
-        flat_variables = []
-        for set_of_variables in self.set_variables.values():
-            flat_variables.append(set_of_variables)
-        return flat_variables
+        return list(self.set_variables.values())
 
 
 class _BindingVariable(Variable):
@@ -219,11 +222,11 @@ class _BindingVariable(Variable):
 
 
 class _ShadowVariableNamespace(VariableNamespaceBase):
-    def __init__(self, item, tag, binding, is_connector=False, _id=uuid.uuid1()):
+    def __init__(self, item, tag, binding, is_connector=False, _id=None):
         super().__init__(item, tag, is_connector, _id)
         self.binding = binding
 
-    def register_variable(self, variable):
+    def register_variable(self, variable, tag_count=""):
         if variable.tag not in self.variables:
             self.variables[variable.tag] = _BindingVariable(variable)
             self.variables[variable.tag].path.extend_path(variable.id, self.id, self.tag)

@@ -1,15 +1,16 @@
-from numerous.multiphysics.equation_decorators import Equation
-from numerous.multiphysics.equation_base import EquationBase
-from numerous.engine.system.item import Item
-from numerous.engine.system import Subsystem
+import numpy as np
+
 from numerous.engine.model import Model
 from numerous.engine.simulation import Simulation
-import numpy as np
+from numerous.engine.system import Subsystem
+from numerous.engine.system.item import Item
+from numerous.multiphysics.equation_base import EquationBase
+from numerous.multiphysics.equation_decorators import Equation
 
 
 class SuperSimpleStepTest(Item, EquationBase):
     def __init__(self, tag='simplestepping'):
-        super(SuperSimpleStepTest, self).__init__(tag)
+        super().__init__(tag)
         self.t1 = self.create_namespace('t1')
         self.add_state('x', 0)
         self.t1.add_equations([self])

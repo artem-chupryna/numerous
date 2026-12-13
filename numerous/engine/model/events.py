@@ -1,16 +1,15 @@
 import ast
 import inspect
 
-import numpy.typing as npt
 import numpy as np
+import numpy.typing as npt
 from numba.core.registry import CPUDispatcher
-from typing import Union, Tuple
 
 from numerous.engine.model.utils import njit_and_compile_function
 from numerous.engine.numerous_event import NumerousEvent, StateEvent, TimestampEvent
 
 
-def generate_event_condition_ast(event_functions: list[Union[StateEvent, TimestampEvent]],
+def generate_event_condition_ast(event_functions: list[StateEvent],
                                  from_imports: list[tuple[str, str]]) -> tuple[CPUDispatcher, npt.ArrayLike]:
     array_label = "result"
     directions_array = []
@@ -59,7 +58,7 @@ class VariablesVisitor(ast.NodeVisitor):
         self.variables_name = None
 
     def generic_visit(self, node):
-        if isinstance(node, ast.FunctionDef) and not self.variables_name: # Second argument is 'variables'
+        if isinstance(node, ast.FunctionDef) and not self.variables_name:  # Second argument is 'variables'
             self.variables_name = node.args.args[1].arg
 
         if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant):
@@ -81,25 +80,29 @@ class VariablesVisitor(ast.NodeVisitor):
                 return ast.NodeVisitor.generic_visit(self, node)
 
             found = False
-            if node.slice.id not in self.assigned_variables:
+            variable_name = node.slice.id
+            if variable_name not in self.assigned_variables:
                 raise KeyError(f"Variable {node.slice.id} is not assigned a value")
 
             for (var_path, var) in self.model.path_to_variable.items():
                 if var_path.startswith(self.path_to_root_str):
                     var_path = var_path[len(self.path_to_root_str):]
-                if var_path == self.assigned_variables[node.slice.id]:
+                if var_path == self.assigned_variables[variable_name]:
                     node.slice = ast.Constant(value=self.model._get_var_idx(var, self.idx_type)[0])
                     found = True
                     break
             if not found:
-                raise KeyError(f"No such variable: {self.assigned_variables[node.slice.id]}")
-        elif isinstance(node, ast.Name):
-            if node.id in self.closurevariables:
-                node = ast.Constant(value=self.closurevariables[node.id])
+                raise KeyError(f"No such variable: {self.assigned_variables[variable_name]}")
+        elif isinstance(node, ast.Name) and node.id in self.closurevariables:
+            node = ast.Constant(value=self.closurevariables[node.id])
 
         ast.NodeVisitor.generic_visit(self, node)
+        return None
 
     def visit_Assign(self, node: ast.Assign):
+        if not isinstance(node.targets[0], ast.Name):
+            self.generic_visit(node)
+            return
         evaluated = None
         if isinstance(node.value, ast.BinOp):
             operator = node.value.op
@@ -126,14 +129,15 @@ class VariablesVisitor(ast.NodeVisitor):
         if isinstance(val, ast.Name):
             if val.id in self.closurevariables:
                 return self.closurevariables[val.id], True
-            else:
-                return None, False
-        elif isinstance(val, ast.Constant):
-            return val.value, True
-        else:
             return None, False
+        if isinstance(val, ast.Constant):
+            return val.value, True
+        return None, False
 
-def replace_path_strings(model, function, idx_type, path_to_root=[]) -> Tuple:
+
+def replace_path_strings(model, function, idx_type, path_to_root=None) -> tuple:
+    if path_to_root is None:
+        path_to_root = []
     if hasattr(function, 'lines'):
         lines = function.lines
     else:
@@ -175,6 +179,5 @@ def generate_event_action_ast(event_functions: list[NumerousEvent],
                                                 kwonlyargs=[], kw_defaults=[], defaults=[]),
                              body=body, decorator_list=[], lineno=0)
 
-    internal_functions = njit_and_compile_function(body_r, from_imports, compiled_functions=compiled_functions,
+    return njit_and_compile_function(body_r, from_imports, compiled_functions=compiled_functions,
                                                    closurevariables=closurevariables)
-    return internal_functions

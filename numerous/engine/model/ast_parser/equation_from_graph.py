@@ -1,29 +1,28 @@
 import ast
 import re
 
-from numerous.engine.model.graph_representation import MappingsGraph, Graph
+from numerous.engine.model.graph_representation import Graph, MappingsGraph
 from numerous.engine.model.graph_representation.utils import EdgeType
 from numerous.engine.model.utils import wrap_function
+from numerous.utils.generated_code import execute_model_code
 
 
 def get_eq_prefix():
-    import random, string
-    return ''.join(random.choice(string.ascii_letters) for i in range(4)) + '_'
+    import secrets
+    import string
+    return ''.join(secrets.choice(string.ascii_letters) for i in range(4)) + '_'
 
 
 def node_to_ast(n: int, g: MappingsGraph, var_def, ctxread=False, read=True):
     nk = g.key_map[n]
     try:
-        if (na := g.nodes[n].ast_type) == ast.Attribute:
+        if (na := g.nodes[n].ast_type) == ast.Attribute or na == ast.Name:
 
             return var_def(nk, ctxread, read)
 
-        elif na == ast.Name:
-            return var_def(nk, ctxread, read)
-
-        elif na == ast.Constant:
+        if na == ast.Constant:
             return ast.Constant(value=g.nodes[n].value)
-        elif na == ast.BinOp:
+        if na == ast.BinOp:
 
             left_node = g.get_edges_type_for_node_filter(end_node=n, val=EdgeType.LEFT)[1][0][0]
 
@@ -33,18 +32,16 @@ def node_to_ast(n: int, g: MappingsGraph, var_def, ctxread=False, read=True):
 
             right_ast = node_to_ast(right_node, g, var_def, ctxread=ctxread)
 
-            ast_binop = ast.BinOp(left=left_ast, right=right_ast, op=g.nodes[n].ast_op, lineno=0, col_offset=0)
-            return ast_binop
+            return ast.BinOp(left=left_ast, right=right_ast, op=g.nodes[n].ast_op, lineno=0, col_offset=0)
 
-        elif na == ast.UnaryOp:
+        if na == ast.UnaryOp:
             operand = g.get_edges_type_for_node_filter(end_node=n, val=EdgeType.OPERAND)[1][0][0]
 
             operand_ast = node_to_ast(operand, g, var_def, ctxread=ctxread)
 
-            ast_unop = ast.UnaryOp(operand=operand_ast, op=g.nodes[n].ast_op, lineno=0, col_offset=0)
-            return ast_unop
+            return ast.UnaryOp(operand=operand_ast, op=g.nodes[n].ast_op, lineno=0, col_offset=0)
 
-        elif na == ast.Call:
+        if na == ast.Call:
 
             args = [ii[0] for ii in g.get_edges_type_for_node_filter(end_node=n, val=EdgeType.ARGUMENT)[1]]
             args_ast = []
@@ -52,11 +49,9 @@ def node_to_ast(n: int, g: MappingsGraph, var_def, ctxread=False, read=True):
                 a_ast = node_to_ast(a, g, var_def, ctxread=ctxread)
                 args_ast.append(a_ast)
 
-            ast_Call = ast.Call(args=args_ast, func=g.nodes[n].func, keywords=[], lineno=0, col_offset=0)
+            return ast.Call(args=args_ast, func=g.nodes[n].func, keywords=[], lineno=0, col_offset=0)
 
-            return ast_Call
-
-        elif na == ast.IfExp:
+        if na == ast.IfExp:
 
             body = g.get_edges_type_for_node_filter(end_node=n, val=EdgeType.BODY)[1][0][0]
             body_ast = node_to_ast(body, g, var_def, ctxread=ctxread)
@@ -67,11 +62,9 @@ def node_to_ast(n: int, g: MappingsGraph, var_def, ctxread=False, read=True):
             test = g.get_edges_type_for_node_filter(end_node=n, val=EdgeType.TEST)[1][0][0]
             test_ast = node_to_ast(test, g, var_def, ctxread=ctxread)
 
-            ast_ifexp = ast.IfExp(body=body_ast, orelse=orelse_ast, test=test_ast, lineno=0, col_offset=0)
+            return ast.IfExp(body=body_ast, orelse=orelse_ast, test=test_ast, lineno=0, col_offset=0)
 
-            return ast_ifexp
-
-        elif na == ast.Compare:
+        if na == ast.Compare:
             comp = [ii[0] for ii in g.get_edges_type_for_node_filter(end_node=n, val=EdgeType.COMP)[1]]
             comp_ast = []
             for a in comp:
@@ -82,10 +75,9 @@ def node_to_ast(n: int, g: MappingsGraph, var_def, ctxread=False, read=True):
 
             left_ast = node_to_ast(left, g, var_def, ctxread=ctxread)
 
-            ast_Comp = ast.Compare(left=left_ast, comparators=comp_ast, ops=g.nodes[n].ops, lineno=0, col_offset=0)
+            return ast.Compare(left=left_ast, comparators=comp_ast, ops=g.nodes[n].ops, lineno=0, col_offset=0)
 
-            return ast_Comp
-        elif na == ast.Subscript:
+        if na == ast.Subscript:
             val_node = g.get_edges_type_for_node_filter(end_node=n, val=EdgeType.SUBSCRIPT_VALUE)[1][0][0]
 
             val_ast = node_to_ast(val_node, g, var_def, ctxread=ctxread)
@@ -94,10 +86,9 @@ def node_to_ast(n: int, g: MappingsGraph, var_def, ctxread=False, read=True):
 
             slice_ast = node_to_ast(slice_node, g, var_def, ctxread=ctxread)
 
-            ast_subscript = ast.Subscript(value=val_ast, slice=slice_ast, ctx=g.nodes[n].ctx, lineno=0, col_offset=0)
-            return ast_subscript
+            return ast.Subscript(value=val_ast, slice=slice_ast, ctx=g.nodes[n].ctx, lineno=0, col_offset=0)
 
-        elif na in [ast.List, ast.Set, ast.Tuple]:
+        if na in [ast.List, ast.Set, ast.Tuple]:
             elts = [ii[0] for ii in g.get_edges_type_for_node_filter(end_node=n, val=EdgeType.ELEMENT)[1]]
             elts_ast = []
             for a in elts:
@@ -109,7 +100,7 @@ def node_to_ast(n: int, g: MappingsGraph, var_def, ctxread=False, read=True):
             return na(elts=elts_ast, ctx=g.nodes[n].ctx)
 
         raise TypeError(f'Cannot convert {n},{na}')
-    except:
+    except Exception:
         print(n)
         raise
 
@@ -124,25 +115,24 @@ def process_assign_node(target_nodes, g, var_def, value_ast, na, targets):
         for target_node in target_nodes:
             target_ast.append(node_to_ast(target_node[1], g, var_def, read=False))
             targets.append(target_node[1])
-        ast_assign = ast.Assign(targets=[ast.Tuple(elts=target_ast, lineno=0, col_offset=0, ctx=ast.Store())],
+        return ast.Assign(targets=[ast.Tuple(elts=target_ast, lineno=0, col_offset=0, ctx=ast.Store())],
                                 value=value_ast, lineno=0, col_offset=0)
+    target_node = target_nodes[0][1]
+    target_ast = node_to_ast(target_node, g, var_def, read=False)
+    if value_ast and target_ast:
+        if na == ast.Assign or target_node not in targets:
+            targets.append(target_node)
+            ast_assign = ast.Assign(targets=[target_ast], value=value_ast, lineno=0, col_offset=0)
+        else:
+            ast_assign = ast.AugAssign(target=target_ast, value=value_ast, lineno=0, col_offset=0, op=ast.Add())
         return ast_assign
-    else:
-        target_node = target_nodes[0][1]
-        target_ast = node_to_ast(target_node, g, var_def, read=False)
-        if value_ast and target_ast:
-            if na == ast.Assign or target_node not in targets:
-                targets.append(target_node)
-                ast_assign = ast.Assign(targets=[target_ast], value=value_ast, lineno=0, col_offset=0)
-            else:
-                ast_assign = ast.AugAssign(target=target_ast, value=value_ast, lineno=0, col_offset=0, op=ast.Add())
-            return ast_assign
+    return None
 
 
 def generate_return_statement(var_def_, g):
-    if (l := len(var_def_.get_targets())) > 1:
+    if (target_count := len(var_def_.get_targets())) > 1:
         return_ = ast.Return(value=ast.Tuple(elts=var_def_.get_formatted_order_trgs()))
-    elif l == 1:
+    elif target_count == 1:
         return_ = ast.Return(value=var_def_.get_formatted_order_trgs()[0])
     else:
         raise IndexError(f'Function {g.label} should have return, no?')
@@ -151,10 +141,7 @@ def generate_return_statement(var_def_, g):
 
 def function_from_graph_generic(g: MappingsGraph, var_def_, arg_metadata, replacements=None, replace_name=None):
     decorators = []
-    if replace_name is None:
-        fname = g.label
-    else:
-        fname = replace_name
+    fname = g.label if replace_name is None else replace_name
     body = function_body_from_graph(g, var_def_)
     var_def_.order_variables(arg_metadata)
     body.append(generate_return_statement(var_def_, g))
@@ -185,7 +172,7 @@ def compare_expresion_from_graph(g, var_def_, lineno_count=1):
 
 def function_body_from_graph(g, var_def_, lineno_count=1, level=0):
     g.topological_nodes(ignore_cyclic=True)  # give warning if cyclic, but ignore sorting
-    top_nodes = range(0, len(g.nodes))
+    top_nodes = range(len(g.nodes))
     var_def = var_def_.var_def
     body = []
     targets = []
@@ -211,7 +198,7 @@ def function_body_from_graph(g, var_def_, lineno_count=1, level=0):
 
 
 def tokenize_string(f):
-    return re.split("([\w\.]+)", f)
+    return re.split(r"([\w\.]+)", f)
 
 
 def replace_closure_function(func, replacements, eq_prefix):
@@ -262,23 +249,20 @@ def compiled_function_from_graph_generic_llvm(g: Graph, var_def_, imports,
     module_func = ast.Module(body=[tree], type_ignores=[])
     code = compile(ast.parse(ast.unparse(module_func)), filename='llvm_equations_storage', mode='exec')
     namespace = replacements
-    exec(code, namespace)
+    execute_model_code(code, namespace)
     compiled_func = namespace[wrapper_name]()
 
     return compiled_func, signature, r_args, r_targets
 
 
 def function_from_graph_generic_llvm(g: Graph, var_def_, replace_name=None):
-    if replace_name is None:
-        fname = g.label + '_llvm'
-    else:
-        fname = replace_name + '_llvm'
+    fname = f"{g.label if replace_name is None else replace_name}_llvm"
 
     body = function_body_from_graph(g, var_def_)
     var_def_.order_variables(g.arg_metadata)
     args = ast.arguments(posonlyargs=[], args=var_def_.get_formatted_order_args(), vararg=None, defaults=[],
                          kwonlyargs=[], kw_defaults=[], kwarg=None)
-    signature = [f'void(']
+    signature = ['void(']
     target_ids = []
     for i, var_arg in enumerate(var_def_.get_order_args()):
         if var_arg.name in var_def_.targets:

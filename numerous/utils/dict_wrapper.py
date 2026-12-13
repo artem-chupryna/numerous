@@ -1,4 +1,4 @@
-class _DictWrapper(object):
+class _DictWrapper:
     def __init__(self, internal_dict, value_type):
         self.value_type = value_type
         self.internal_dict = internal_dict
@@ -29,6 +29,8 @@ class _DictWrapper(object):
         return self.shadow_dict.values()
 
     def update(self, E=None, **F):
+        if E is None:
+            E = {}
         self.internal_dict.update(E, **F)
         self.shadow_dict.update(E, **F)
 
@@ -38,5 +40,4 @@ class _DictWrapper(object):
             self.internal_dict[key] = value
         else:
             raise ValueError(
-                "Object of type {0} cannot be added to internal dictionary of type {1}".format(type(value),
-                                                                                               self.value_type))
+                f"Object of type {type(value)} cannot be added to internal dictionary of type {self.value_type}")

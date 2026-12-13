@@ -1,11 +1,10 @@
-import pytest
-from numba import carray, njit
-from pytest import approx
-
-from numerous.engine.model.lowering.llvm_builder import LLVMBuilder
-import numpy as np
 import os
 
+import numpy as np
+import pytest
+from numba import carray, njit
+
+from numerous.engine.model.lowering.llvm_builder import LLVMBuilder
 from numerous.engine.model.lowering.utils import VariableArgument
 
 initial_values = np.arange(1, 10)
@@ -88,7 +87,7 @@ def test_llvm_1_to_1_mapping_state():
 
     diff, var_func, _ = llvm_program.generate(filename)
 
-    assert approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([2.1, 8, 9.])
+    assert pytest.approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([2.1, 8, 9.])
 
 
 def test_llvm_1_to_1_mapping_parameter():
@@ -99,7 +98,7 @@ def test_llvm_1_to_1_mapping_parameter():
 
     diff, var_func, _ = llvm_program.generate(filename)
 
-    assert approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([5, 8, 9.])
+    assert pytest.approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([5, 8, 9.])
 
 
 def test_llvm_n_to_1_sum_mapping():
@@ -112,7 +111,7 @@ def test_llvm_n_to_1_sum_mapping():
 
     diff, var_func, _ = llvm_program.generate(filename)
 
-    assert approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([9.3, 8, 9.])
+    assert pytest.approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([9.3, 8, 9.])
 
 
 def test_llvm_1_to_n_mapping():
@@ -124,7 +123,7 @@ def test_llvm_1_to_n_mapping():
 
     diff, var_func, _ = llvm_program.generate(filename)
 
-    assert approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([2.1, 2.1, 9.])
+    assert pytest.approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([2.1, 2.1, 9.])
 
 
 def test_llvm_1_function():
@@ -140,8 +139,8 @@ def test_llvm_1_function():
 
     diff, var_func, _ = llvm_program.generate(filename)
 
-    assert approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([50, -50, 9.])
-    assert approx(diff(np.array([2.3, 2.2, 2.1]), np.array([0.0]))) == np.array([-100, 100, 9.])
+    assert pytest.approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([50, -50, 9.])
+    assert pytest.approx(diff(np.array([2.3, 2.2, 2.1]), np.array([0.0]))) == np.array([-100, 100, 9.])
 
 
 def test_llvm_nested_function_and_mapping():
@@ -161,8 +160,8 @@ def test_llvm_nested_function_and_mapping():
 
     diff, var_func, _ = llvm_program.generate(filename)
 
-    assert approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([50, -50, 9.])
-    assert approx(diff(np.array([2.3, 2.2, 2.1]), np.array([0.0]))) == np.array([-99, 99, 9.])
+    assert pytest.approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([50, -50, 9.])
+    assert pytest.approx(diff(np.array([2.3, 2.2, 2.1]), np.array([0.0]))) == np.array([-99, 99, 9.])
 
 
 def test_llvm_1_function_and_mapping():
@@ -181,16 +180,16 @@ def test_llvm_1_function_and_mapping():
 
     diff, var_func, _ = llvm_program.generate(filename)
 
-    assert approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([50, -50, 9.])
-    assert approx(diff(np.array([2.3, 2.2, 2.1]), np.array([0.0]))) == np.array([-100, 100, 9.])
+    assert pytest.approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([50, -50, 9.])
+    assert pytest.approx(diff(np.array([2.3, 2.2, 2.1]), np.array([0.0]))) == np.array([-100, 100, 9.])
 
 
 def test_llvm_unordered_vars():
     llvm_program = LLVMBuilder(initial_values, variable_distributed, GLOBAL_VARS, STATES, DERIVATIVES)
-    llvm_names = llvm_program.add_external_function(eval_llvm, eval_llvm_signature, number_of_args=4, target_ids=[2, 3])
+    llvm_program.add_external_function(eval_llvm, eval_llvm_signature, number_of_args=4, target_ids=[2, 3])
     diff, var_func, _ = llvm_program.generate(filename)
-    assert approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([2., 3., 4.])
-    assert approx(var_func()) == np.array([1., 2., 3., 4., 2.1, 6., 7., 2.2, 2.3])
+    assert pytest.approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([2., 3., 4.])
+    assert pytest.approx(var_func()) == np.array([1., 2., 3., 4., 2.1, 6., 7., 2.2, 2.3])
 
 
 def test_llvm_1_function_and_mapping_unordered_vars():
@@ -208,8 +207,8 @@ def test_llvm_1_function_and_mapping_unordered_vars():
                              targets=[VariableArgument("oscillator1.mechanics.x_dot", IS_GLOBAL_VAR)])
 
     diff, var_func, _ = llvm_program.generate(filename)
-    assert approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([50., -50., 4.])
-    assert approx(diff(np.array([2.3, 2.2, 2.1]), np.array([0.0]))) == np.array([-100, 100, 4.])
+    assert pytest.approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([50., -50., 4.])
+    assert pytest.approx(diff(np.array([2.3, 2.2, 2.1]), np.array([0.0]))) == np.array([-100, 100, 4.])
 
 
 def test_llvm_1_function_and_mappings():
@@ -238,9 +237,9 @@ def test_llvm_1_function_and_mappings():
 
     diff, var_func, _ = llvm_program.generate(filename)
 
-    assert approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([7., 100., 9.])
+    assert pytest.approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([7., 100., 9.])
 
-    assert approx(var_func()) == np.array([2.1, 2.2, 2.3, -100., 50., 6., 7., 100., 9.])
+    assert pytest.approx(var_func()) == np.array([2.1, 2.2, 2.3, -100., 50., 6., 7., 100., 9.])
 
 
 def test_llvm_2_function_and_mappings():
@@ -256,9 +255,9 @@ def test_llvm_2_function_and_mappings():
 
     diff, var_func, _ = llvm_program.generate(filename)
 
-    assert approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([7., 100., 9.])
+    assert pytest.approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([7., 100., 9.])
 
-    assert approx(var_func()) == np.array([2.1, 2.2, 2.3, -100., 5., 6., 7., 100., 9.])
+    assert pytest.approx(var_func()) == np.array([2.1, 2.2, 2.3, -100., 5., 6., 7., 100., 9.])
 
 
 def test_llvm_loop_seq():
@@ -271,13 +270,13 @@ def test_llvm_loop_seq():
         ["oscillator1.mechanics.c", "oscillator1.mechanics.x_dot",
          "oscillator1.mechanics.y_dot",
          "oscillator1.mechanics.z_dot"]],
-                              targets_ids=[2, 3])
+        targets_ids=[2, 3])
 
     diff, var_func, _ = llvm_program.generate(filename)
 
-    assert approx(diff(np.array([2.6, 2.2, 2.3]), np.array([0.0]))) == np.array([7, 50., -50])
-    ##Note that state is not changed. States can only be changed by the solver
-    assert approx(var_func()) == np.array([2.6, 2.2, 2.3, 50, -50., 6., 7., 50., -50.])
+    assert pytest.approx(diff(np.array([2.6, 2.2, 2.3]), np.array([0.0]))) == np.array([7, 50., -50])
+    # Note that state is not changed. States can only be changed by the solver
+    assert pytest.approx(var_func()) == np.array([2.6, 2.2, 2.3, 50, -50., 6., 7., 50., -50.])
 
 
 def test_llvm_loop_mix():
@@ -291,13 +290,13 @@ def test_llvm_loop_mix():
         ["oscillator1.mechanics.c", "oscillator1.mechanics.x_dot",
          "oscillator1.mechanics.y_dot",
          "oscillator1.mechanics.z_dot"]],
-                              targets_ids=[1, 3])
+        targets_ids=[1, 3])
 
     diff, var_func, _ = llvm_program.generate(filename)
 
-    assert approx(diff(np.array([2.6, 2.2, 2.3]), np.array([0.0]))) == np.array([50, 8, -50])
+    assert pytest.approx(diff(np.array([2.6, 2.2, 2.3]), np.array([0.0]))) == np.array([50, 8, -50])
 
-    assert approx(var_func()) == np.array([2.6, 2.2, 2.3, 4, -50., 6., 50, 8., -50.])
+    assert pytest.approx(var_func()) == np.array([2.6, 2.2, 2.3, 4, -50., 6., 50, 8., -50.])
 
 
 def test_llvm_idx_write():
@@ -309,8 +308,8 @@ def test_llvm_idx_write():
 
     var_write(100, 4)
 
-    assert approx(var_func()) == np.array([1.0, 2.0, 3.0, 4., 100., 6., 7., 8., 9.])
-    assert approx(diff(np.array([2.6, 2.2, 2.3]), np.array([0.0]))) == np.array([100, 100., 9.])
+    assert pytest.approx(var_func()) == np.array([1.0, 2.0, 3.0, 4., 100., 6., 7., 8., 9.])
+    assert pytest.approx(diff(np.array([2.6, 2.2, 2.3]), np.array([0.0]))) == np.array([100, 100., 9.])
 
 
 def test_llvm_models_keep_separate_storage():
@@ -323,5 +322,5 @@ def test_llvm_models_keep_separate_storage():
 
     write_first(100.0, 0)
     write_second(200.0, 1)
-    assert read_first()[:2] == approx([100, 2])
-    assert read_second()[:2] == approx([11, 200])
+    assert read_first()[:2] == pytest.approx([100, 2])
+    assert read_second()[:2] == pytest.approx([11, 200])

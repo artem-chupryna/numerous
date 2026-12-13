@@ -1,7 +1,9 @@
 import ast
-from enum import unique, IntEnum
+from enum import IntEnum, unique
 
 from numba.core.registry import CPUDispatcher
+
+from numerous.utils.generated_code import execute_model_code
 
 
 class Imports:
@@ -40,15 +42,16 @@ class NodeTypes(IntEnum):
 def recurse_Attribute(attr, sep='.'):
     if hasattr(attr, 'id'):
         return attr.id
-    elif isinstance(attr.value, ast.Name):
+    if isinstance(attr.value, ast.Name):
         return attr.value.id + sep + attr.attr
-    elif isinstance(attr.value, ast.Attribute):
+    if isinstance(attr.value, ast.Attribute):
         return recurse_Attribute(attr.value) + sep + attr.attr
+    return None
 
 
-def njit_and_compile_function(func: ast.FunctionDef, from_imports: list[(str, str)],
-                              compiled_functions: list[CPUDispatcher] = None,
-                              closurevariables: dict=None) -> CPUDispatcher:
+def njit_and_compile_function(func: ast.FunctionDef, from_imports: list[tuple[str, str]],
+                              compiled_functions: dict | None = None,
+                              closurevariables: dict | None = None) -> CPUDispatcher:
     fname = func.name
     njit_decorator = ast.Name(id='njit', ctx=ast.Load())
     func.decorator_list = [njit_decorator]
@@ -67,17 +70,13 @@ def njit_and_compile_function(func: ast.FunctionDef, from_imports: list[(str, st
                                             kwonlyargs=[], kw_defaults=[], kwarg=None))
     module_func = ast.Module(body=[func], type_ignores=[])
     code = compile(ast.parse(ast.unparse(module_func)), filename='event_storage', mode='exec')
-    if compiled_functions:
-        namespace = compiled_functions
-    else:
-        namespace = {}
+    namespace = compiled_functions or {}
 
     if closurevariables:
         namespace.update(closurevariables)
 
-    exec(code, namespace)
-    compiled_func = namespace[wrapper_name]()
-    return compiled_func
+    execute_model_code(code, namespace)
+    return namespace[wrapper_name]()
 
 
 def wrap_function(name, body, args, decorators):

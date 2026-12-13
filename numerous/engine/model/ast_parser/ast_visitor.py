@@ -2,8 +2,8 @@ import ast
 from itertools import chain, zip_longest
 from typing import Any
 
-from numerous.engine.model.graph_representation.graph import Node, Edge, Graph
-from numerous.engine.model.graph_representation.utils import str_to_edgetype, EdgeType
+from numerous.engine.model.graph_representation.graph import Edge, Graph, Node
+from numerous.engine.model.graph_representation.utils import EdgeType, str_to_edgetype
 from numerous.engine.model.utils import NodeTypes, recurse_Attribute
 
 op_sym_map = {ast.Add: '+', ast.Sub: '-', ast.Div: '/', ast.Mult: '*', ast.Pow: '**', ast.USub: '*-1',
@@ -36,14 +36,14 @@ class AstVisitor(ast.NodeVisitor):
         self.scope_variables = scope_variables
         self._supported_assign_target = (ast.Attribute, ast.Name, ast.Tuple)
 
-    def traverse(self, node: ast.AST):
+    def traverse(self, node: ast.AST | list[ast.stmt]):
         if isinstance(node, list):
             for item in node:
                 self.traverse(item)
         else:
             super().visit(node)
 
-    def visit(self, node: ast.AST):
+    def visit(self, node: ast.AST | list[ast.stmt]):
         self.traverse(node)
 
     def visit_Module(self, node: ast.Module):
@@ -94,7 +94,6 @@ class AstVisitor(ast.NodeVisitor):
             self.graph.add_edge(Edge(start=start[0], end=en, e_type=EdgeType.ELEMENT, branches=self.branches.copy()))
         self.mapped_stack.append([None])
         self.node_number_stack.append([en])
-
 
     def _is_assign_target_supported(self, target: ast.expr):
         return isinstance(target, self._supported_assign_target)
@@ -229,7 +228,7 @@ class AstVisitor(ast.NodeVisitor):
         self.traverse(node.left)
         start = self.node_number_stack.pop()
         self.mapped_stack.pop()
-        self.graph.add_edge(Edge(start=start[0], end=en, label=f'left', e_type=EdgeType.LEFT, branches=self.branches))
+        self.graph.add_edge(Edge(start=start[0], end=en, label='left', e_type=EdgeType.LEFT, branches=self.branches))
         for i, sa in enumerate(node.comparators):
             self.traverse(sa)
             start = self.node_number_stack.pop()
@@ -253,11 +252,11 @@ class AstVisitor(ast.NodeVisitor):
     def visit_If(self, node: ast.If) -> Any:
         subgraph_body = ast_to_graph(node.body, self.eq_key, self.eq_file, self.eq_lineno, self.scope_variables)
         subgraph_test = ast_to_graph(node.test, self.eq_key, self.eq_file, self.eq_lineno, self.scope_variables)
-        node = Node(ao=node, file=self.eq_file, name=self.eq_key,
-                    ln=self.eq_lineno, label="IF", ast_type=ast.If, node_type=NodeTypes.IF, subgraph_body=subgraph_body,
-                    subgraph_test=subgraph_test)
-        subgraph_node_idx = connect_equation_node(subgraph_body, self.graph, node, is_set=False, include_local=True)
-        connect_equation_node(subgraph_test, self.graph, node, is_set=False, include_local=True)
+        if_node = Node(ao=node, file=self.eq_file, name=self.eq_key,
+                       ln=self.eq_lineno, label="IF", ast_type=ast.If, node_type=NodeTypes.IF, subgraph_body=subgraph_body,
+                       subgraph_test=subgraph_test)
+        subgraph_node_idx = connect_equation_node(subgraph_body, self.graph, if_node, is_set=False, include_local=True)
+        connect_equation_node(subgraph_test, self.graph, if_node, is_set=False, include_local=True)
         self.mapped_stack.append([None])
         self.node_number_stack.append(subgraph_node_idx)
 
@@ -294,7 +293,7 @@ def connect_equation_node(equation_graph, mappings_graph, node, is_set, include_
                         pass
 
             elif include_local and equation_graph.nodes[n].key and \
-                    not equation_graph.nodes[n].ast_type == ast.Constant:
+                    equation_graph.nodes[n].ast_type != ast.Constant:
                 var_key = equation_graph.nodes[n].key
                 neq = mappings_graph.add_node(Node(key=var_key, node_type=NodeTypes.VAR,
                                                    is_set_var=is_set, ast_type=equation_graph.nodes[n].ast_type,

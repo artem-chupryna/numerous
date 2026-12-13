@@ -10,13 +10,14 @@ class ItemPath:
             delimiter between item objects
 
     """
+
     def __init__(self, path, delimiter="."):
         self.path = path
         self.delimiter = delimiter
         if path:
             self.path_parsed = path.split(delimiter)
         else:
-            self.path_parsed = None
+            self.path_parsed = []
 
     def get_top_item(self):
         """
@@ -37,6 +38,7 @@ class ItemPath:
         next_part = self.path_parsed[1:]
         if next_part:
             return ItemPath(self.delimiter.join(next_part))
+        return None
 
     def __str__(self):
         return self.path

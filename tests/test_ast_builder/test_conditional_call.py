@@ -1,8 +1,10 @@
 import ast
+
 import numpy as np
+import pytest
+
 from numerous.engine.model.lowering.ast_builder import ASTBuilder
 from numerous.engine.model.utils import Imports
-from pytest import approx
 
 initial_values = np.arange(1, 10, dtype=np.float64)
 number_of_derivatives = 3
@@ -87,8 +89,8 @@ def test_diff_results():
                                      target_ids=[2, 3], tag='eval_ast')
 
     diff, _, _ = ast_program.generate(imports)
-    assert approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]), eval_ast_flag=False)) == np.array([7., 8., 9.])
-    assert approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([50., -50., 9.])
+    assert pytest.approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]), eval_ast_flag=False)) == np.array([7., 8., 9.])
+    assert pytest.approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([50., -50., 9.])
 
 
 def test_arguments():

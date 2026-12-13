@@ -1,10 +1,11 @@
-from numerous.multiphysics.equation_decorators import Equation
-from numerous.multiphysics.equation_base import EquationBase
-from numerous.engine.system.item import Item
-from numerous.engine.system import Subsystem
+import pytest
+
 from numerous.engine.model import Model
 from numerous.engine.simulation import Simulation
-import pytest
+from numerous.engine.system import Subsystem
+from numerous.engine.system.item import Item
+from numerous.multiphysics.equation_base import EquationBase
+from numerous.multiphysics.equation_decorators import Equation
 
 
 class TestEQ(EquationBase, Item):
@@ -13,7 +14,7 @@ class TestEQ(EquationBase, Item):
     """
 
     def __init__(self, tag="test_eq", x0=1, k=1):
-        super(TestEQ, self).__init__(tag)
+        super().__init__(tag)
         # define variables
         self.add_constant('k', k)
         self.add_parameter('p', k)

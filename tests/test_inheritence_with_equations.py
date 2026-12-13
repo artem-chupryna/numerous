@@ -1,15 +1,14 @@
 import pytest
-from pytest import approx
 
 from numerous.engine.model import Model
 from numerous.engine.simulation import Simulation
-from numerous.engine.system import Subsystem, Item
-from numerous.multiphysics import EquationBase, Equation
+from numerous.engine.system import Item, Subsystem
+from numerous.multiphysics import Equation, EquationBase
 
 
 class Base_eq(Item, EquationBase):
     def __init__(self, tag):
-        super(Base_eq, self).__init__(tag)
+        super().__init__(tag)
 
         self.t1 = self.create_namespace('t1')
         self.add_parameter('P', 2)
@@ -28,7 +27,7 @@ class Base_eq(Item, EquationBase):
 
 class Child_eq(Base_eq):
     def __init__(self, tag):
-        super(Child_eq, self).__init__(tag)
+        super().__init__(tag)
         self.add_parameter('L', 5)
         self.t1.add_equations([self])
 
@@ -48,6 +47,7 @@ def ms1():
             super().__init__(tag)
             self.register_items([Base_eq("test1")])
     return S1('S1_inh')
+
 
 @pytest.fixture
 def ms2():

@@ -1,8 +1,7 @@
 from numerous.engine.system.binding import Binding
-from numerous.utils.dict_wrapper import _DictWrapper
 from numerous.engine.system.namespace import _ShadowVariableNamespace
 from numerous.engine.system.node import Node
-
+from numerous.utils.dict_wrapper import _DictWrapper
 
 
 class Connector(Node):
@@ -18,7 +17,7 @@ class Connector(Node):
 
     def __init__(self, tag, **kw):
         self.bindings = _DictWrapper(self.__dict__, Binding)
-        super(Connector, self).__init__(tag)
+        super().__init__(tag)
 
     def create_binding(self, binding_name):
         """
@@ -34,11 +33,10 @@ class Connector(Node):
         ValueError
             If `binding_name` is already registered in this connector.
         """
-        if binding_name in self.bindings.keys():
-            raise ValueError('Binding with name {0} is already registered in connector {1}'
-                             .format(binding_name, self.tag))
-        else:
-            self.bindings[binding_name] = Connector.create_new_binding(binding_name)
+        if binding_name in self.bindings:
+            raise ValueError(f'Binding with name {binding_name} is already registered in connector {self.tag}'
+                             )
+        self.bindings[binding_name] = Connector.create_new_binding(binding_name)
 
     def _create_shadow_namespace(self, param):
         self.__update_bindings_namespace(param)
@@ -96,8 +94,6 @@ class Connector(Node):
         return Binding(binding_name)
 
     def __setattr__(self, key, value):
-        if key in self.__dict__:
-            if isinstance(self.__dict__[key], Binding):
-                if isinstance(value, Node):
-                    self.__dict__[key].add_binding(value)
+        if key in self.__dict__ and isinstance(self.__dict__[key], Binding) and isinstance(value, Node):
+            self.__dict__[key].add_binding(value)
         object.__setattr__(self, key, value)

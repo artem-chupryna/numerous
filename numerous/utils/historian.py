@@ -1,4 +1,5 @@
 import os
+
 import pandas
 
 
@@ -23,10 +24,9 @@ class Historian:
           int: The maximum size of the historian.
           """
         if not self.max_size:
-            ## +1 here since we are using <= to compare inside compiled model
+            # +1 here since we are using <= to compare inside compiled model
             return number_of_timesteps + events_count * self.timesteps_reserved_per_event + 1
-        else:
-            return self.max_size
+        return self.max_size
 
     def store(self, df: pandas.DataFrame):
         """
@@ -35,7 +35,6 @@ class Historian:
           Parameters:
           df (pandas.DataFrame): The simulation results to be stored in the historian.
           """
-        pass
 
 
 class InMemoryHistorian(Historian):

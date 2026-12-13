@@ -1,6 +1,6 @@
-from numba import njit, int64
-from numba.experimental import jitclass
 import numpy as np
+from numba import int64, njit
+from numba.experimental import jitclass
 
 
 @njit
@@ -23,9 +23,8 @@ def depth_first_search(node, path, children):
     for i in range(children_of_node[0]):
 
         c = children_of_node[i + 1]
-        if len(path) > 0:
-            if index(path, c) >= 0:
-                return c, np.append(path, c)
+        if len(path) > 0 and index(path, c) >= 0:
+            return c, np.append(path, c)
 
         path_ = np.append(path, c)
 
@@ -33,7 +32,7 @@ def depth_first_search(node, path, children):
         if cyclic_dependency >= 0:
             return cyclic_dependency, cyclic_path
 
-    return int64(-1), np.zeros((0,), dtype=int64)
+    return int64(-1), np.zeros((0,), dtype=np.int64)
 
 
 @njit('Tuple((i8, i8, i8))(i8[:,:],i8[:,:],i8,i8[:,:],i8,i8[:],i8,i8[:], i8, i8[:])', cache=False)
@@ -108,18 +107,16 @@ def walk_children(parent_edges, children_edges, self_edges, n, edges, ix, visite
 @njit('Tuple((i8, i8))(i8[:,:],i8,i8[:,:],i8,i8[:],i8,i8[:])', cache=False)
 def walk_parents_to_var_(self_edges, n, edges, ix, visited_edges, n_visited, node_types):
     for e in self_edges:
-        if index(visited_edges[:n_visited], e[2]) < 0:
+        if index(visited_edges[:n_visited], e[2]) < 0 and e[1] == n:
+            visited_edges[n_visited] = e[2]
+            n_visited += 1
 
-            if e[1] == n:
-                visited_edges[n_visited] = e[2]
-                n_visited += 1
+            edges[ix, :] = e
+            ix += 1
 
-                edges[ix, :] = e
-                ix += 1
-
-                if node_types[e[0]] < 2:
-                    ix, n_visited = walk_parents_to_var_(self_edges, e[0], edges, ix, visited_edges, n_visited,
-                                                         node_types)
+            if node_types[e[0]] < 2:
+                ix, n_visited = walk_parents_to_var_(self_edges, e[0], edges, ix, visited_edges, n_visited,
+                                                     node_types)
 
     return ix, n_visited
 
@@ -128,20 +125,18 @@ def walk_parents_to_var_(self_edges, n, edges, ix, visited_edges, n_visited, nod
 def walk_children_(self_edges, n, edges, ix, visited_edges, n_visited, node_types):
     for e in self_edges:
 
-        if index(visited_edges[:n_visited], e[2]) < 0:
+        if index(visited_edges[:n_visited], e[2]) < 0 and e[0] == n:
 
-            if e[0] == n:
+            visited_edges[n_visited] = e[2]
+            n_visited += 1
 
-                visited_edges[n_visited] = e[2]
-                n_visited += 1
+            edges[ix, :] = e
+            ix += 1
+            ix, n_visited = walk_children_(self_edges, e[1], edges, ix, visited_edges, n_visited, node_types)
 
-                edges[ix, :] = e
-                ix += 1
-                ix, n_visited = walk_children_(self_edges, e[1], edges, ix, visited_edges, n_visited, node_types)
-
-                if node_types[e[0]] < 2:
-                    ix, n_visited = walk_parents_to_var_(self_edges, e[0], edges, ix, visited_edges, n_visited,
-                                                         node_types)
+            if node_types[e[0]] < 2:
+                ix, n_visited = walk_parents_to_var_(self_edges, e[0], edges, ix, visited_edges, n_visited,
+                                                     node_types)
 
     return ix, n_visited
 
@@ -167,7 +162,7 @@ spec = [
 
 @jitclass(spec)
 class _Graph:
-    def __init__(self, n_nodes: int64, edges: int64[:], node_types):
+    def __init__(self, n_nodes: int, edges: np.ndarray, node_types):
 
         self.n_children_max = 100
         self.n_nodes = n_nodes
@@ -224,10 +219,10 @@ class _Graph:
 
     def make_edges_map(self, edges, nodes):
         n_nodes = len(nodes)
-        parent_edges = np.zeros((n_nodes, self.n_children_max), int64)
-        children_edges = np.zeros((n_nodes, self.n_children_max), int64)
+        parent_edges = np.zeros((n_nodes, self.n_children_max), np.int64)
+        children_edges = np.zeros((n_nodes, self.n_children_max), np.int64)
 
-        for i, e in enumerate(edges):
+        for _i, e in enumerate(edges):
 
             row_pe = parent_edges[e[1], :]
             row_pe[0] += 1
@@ -245,7 +240,7 @@ class _Graph:
 
     def get_zero_indegree(self):
         n_zero_indegree = 0
-        zero_indegree = np.zeros(self.n_nodes, dtype=int64)
+        zero_indegree = np.zeros(self.n_nodes, dtype=np.int64)
 
         for i, im in enumerate(self.indegree_map):
             if im == 0:
@@ -255,7 +250,7 @@ class _Graph:
 
     def topological_sort(self):
         # print('n_nodes: ', self.n_nodes)
-        sorted_nodes = np.zeros(self.n_nodes, int64) * -1
+        sorted_nodes = np.zeros(self.n_nodes, np.int64) * -1
         n_sorted = 0
 
         zero_indegree, n_zero_indegree = self.get_zero_indegree()
@@ -287,16 +282,16 @@ class _Graph:
 
     def get_ancestor_graph(self, n):
         edges = np.zeros_like(self.edges)
-        edges_visited = np.zeros(len(self.edges), dtype=int64)
+        edges_visited = np.zeros(len(self.edges), dtype=np.int64)
         n_visited = int64(0)
         ix = int64(0)
-        dep_derivatives = np.zeros(len(self.edges), dtype=int64)
+        dep_derivatives = np.zeros(len(self.edges), dtype=np.int64)
         ix, n_visited, deriv_dep = walk_parents(self.parent_edges, self.edges, n, edges, ix, edges_visited, n_visited,
                                                 self.node_types, 0, dep_derivatives)
         edges = edges[:ix, :]
         edges[:ix, 3] = 1
 
-        nodes = np.zeros(2 * len(edges), dtype=int64)
+        nodes = np.zeros(2 * len(edges), dtype=np.int64)
 
         for i, e in enumerate(edges):
             nodes[2 * i] = e[0]
@@ -314,7 +309,7 @@ class _Graph:
 
         ix = int64(0)
 
-        edges_visited = np.zeros(len(self.edges), dtype=int64)
+        edges_visited = np.zeros(len(self.edges), dtype=np.int64)
         n_visited = int64(0)
         for n in nodes_:
             ix, n_visited = walk_children(self.parent_edges, self.children_edges, self.edges, n, edges, ix,
@@ -323,7 +318,7 @@ class _Graph:
         edges = edges[:ix, :]
         edges[:ix, 3] = 2
 
-        nodes = np.zeros(2 * len(edges), dtype=int64)
+        nodes = np.zeros(2 * len(edges), dtype=np.int64)
 
         for i, e in enumerate(edges):
             nodes[2 * i] = e[0]
@@ -341,7 +336,7 @@ class _Graph:
 
         ix = int64(0)
 
-        edges_visited = np.zeros(len(subedges), dtype=int64)
+        edges_visited = np.zeros(len(subedges), dtype=np.int64)
         n_visited = int64(0)
         for n in nodes:
             ix, n_visited = walk_children_(subedges, n, edges, ix, edges_visited, n_visited, self.node_types)
@@ -349,7 +344,7 @@ class _Graph:
         edges = edges[:ix, :]
         edges[:ix, 3] = 2
 
-        nodes = np.zeros(2 * len(edges), dtype=int64)
+        nodes = np.zeros(2 * len(edges), dtype=np.int64)
 
         for i, e in enumerate(edges):
             nodes[2 * i] = e[0]
@@ -376,10 +371,10 @@ class _Graph:
 
         for i in range(n_zero_indegree):
             zid = zero_indegree[i]
-            cyclic_dependency, cyclic_path = depth_first_search(zid, np.zeros((0,), dtype=int64), self.children)
+            cyclic_dependency, cyclic_path = depth_first_search(zid, np.zeros((0,), dtype=np.int64), self.children)
             if cyclic_dependency >= 0:
                 print('cyclic dependency: ', cyclic_dependency)
                 print('cyclic path: ', cyclic_path)
                 return cyclic_dependency, cyclic_path
 
-        return int64(-1), np.zeros((0,), dtype=int64)
+        return int64(-1), np.zeros((0,), dtype=np.int64)

@@ -1,8 +1,9 @@
 from types import FunctionType
+from typing import TYPE_CHECKING
 
-from numba import int32, float64, boolean, int64, njit, types, typed
 import numpy as np
 import numpy.typing as npt
+from numba import boolean, float64, int32, int64, njit, typed, types
 
 try:
     FEPS = np.finfo(1.0).eps
@@ -50,6 +51,17 @@ def step_approximation(t, time_array, data_array):
 
 
 class CompiledModel:
+    if TYPE_CHECKING:
+        # The model builder binds these methods before Numba compiles the class.
+        def read_variables(self) -> np.ndarray:
+            ...
+
+        def write_variables(self, value: float, idx: int) -> None:
+            ...
+
+        def compiled_compute(self, array_: np.ndarray) -> np.ndarray:
+            ...
+
     def __init__(self, init_vars, deriv_idx, state_idx,
                  global_vars, number_of_timesteps, start_time, historian_max_size,
                  external_mappings_time, number_of_external_mappings,
@@ -131,21 +143,17 @@ class CompiledModel:
         self.min_external_t = min_external_t
 
     def is_external_data_update_needed(self, t):
-        if self.is_external_data and (t > self.max_external_t or t < self.min_external_t):
-            return True
-        return False
+        return bool(self.is_external_data and (t > self.max_external_t or t < self.min_external_t))
 
     def get_states(self):
         return self.read_variables()[self.state_idx]
 
-    def set_states(self, states: npt.ArrayLike) -> None:
+    def set_states(self, states: np.ndarray) -> None:
         for i in range(len(states)):
             self.write_variables(states[i], self.state_idx[i])
 
     def is_store_required(self):
-        if self.historian_ix >= self.historian_max_size:
-            return True
-        return False
+        return self.historian_ix >= self.historian_max_size
 
     def historian_reinit(self):
         self.historian_data = np.empty(
@@ -169,5 +177,4 @@ class CompiledModel:
 
     def func(self, _t, y):
         self.global_vars[0] = _t
-        deriv = self.compiled_compute(y)
-        return deriv
+        return self.compiled_compute(y)

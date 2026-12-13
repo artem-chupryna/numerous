@@ -1,11 +1,10 @@
+import numpy as np
 import pytest
-from pytest import approx
 
 from numerous.engine.model import Model
 from numerous.engine.simulation import Simulation
-from numerous.engine.system import Subsystem, Item
-from numerous.multiphysics import EquationBase, Equation
-import numpy as np
+from numerous.engine.system import Item, Subsystem
+from numerous.multiphysics import Equation, EquationBase
 
 
 @pytest.fixture
@@ -52,4 +51,4 @@ def test_var_not_used(ms4, use_llvm):
     s1 = Simulation(m1, t_start=0, t_stop=100, num=10)
     s1.solve()
     df = s1.model.historian_df
-    assert approx(np.array(df['S1_var.test_item.t1.P2'])) == np.repeat(11, (11))
+    assert pytest.approx(np.array(df['S1_var.test_item.t1.P2'])) == np.repeat(11, (11))

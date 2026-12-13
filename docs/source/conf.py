@@ -1,4 +1,3 @@
-# -*- coding: utf-8 -*-
 #
 # Configuration file for the Sphinx documentation builder.
 #
@@ -40,7 +39,7 @@ copyright = '2023, EnergyMachines Aps'
 author = 'Artem Chupryna, EnergyMachines ApS'
 
 # The short X.Y version
-##TODO version should be in main code
+# TODO version should be in main code
 version = '0.5'
 # The full version, including alpha/beta/rc tags
 release = '0.5.0'
@@ -218,6 +217,7 @@ def skip(app, what, name, obj, would_skip, options):
     if name == "__init__":
         return True
     return would_skip
+
 
 def setup(app):
     app.connect("autodoc-skip-member", skip)

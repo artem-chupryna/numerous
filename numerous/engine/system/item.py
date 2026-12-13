@@ -1,9 +1,11 @@
-from numerous.engine.numerous_event import StateEvent, TimestampEvent, Action, Condition
+from collections.abc import Callable
+from typing import Optional
+
+from numerous.engine.numerous_event import Action, Condition, StateEvent, TimestampEvent
 from numerous.engine.system.connector import Connector
-from numerous.utils.dict_wrapper import _DictWrapper
 from numerous.engine.system.namespace import VariableNamespace, VariableNamespaceBase
 from numerous.engine.system.node import Node
-from typing import Optional, Callable
+from numerous.utils.dict_wrapper import _DictWrapper
 
 DEFAULT_NAMESPACE = 'default'
 
@@ -38,7 +40,7 @@ class Item(Node):
             self.tag = tag
 
         self.path = [self.tag]
-        super(Item, self).__init__(self.tag)
+        super().__init__(self.tag)
 
     def get_default_namespace(self):
         """
@@ -61,7 +63,6 @@ class Item(Node):
         False
         """
         return VariableNamespace(self, DEFAULT_NAMESPACE, is_connector=isinstance(self, Connector))
-
 
     def create_namespace(self, tag):
         """
@@ -97,11 +98,10 @@ class Item(Node):
             If namespace is already registered for this item.
         """
         if not namespace.registered:
-            if namespace.tag in self.registered_namespaces.keys():
-                raise ValueError('Namespace with name {0} is already registered in item {1}'
-                                 .format(namespace.tag, self.tag))
-            else:
-                self.registered_namespaces.update({namespace.tag: namespace})
+            if namespace.tag in self.registered_namespaces:
+                raise ValueError(f'Namespace with name {namespace.tag} is already registered in item {self.tag}'
+                                 )
+            self.registered_namespaces.update({namespace.tag: namespace})
             namespace.registered = True
         else:
             raise ValueError(f'Cannot register namespace {namespace.tag} more than once!')
@@ -118,8 +118,7 @@ class Item(Node):
         """
         variables_result = []
         for vn in self.registered_namespaces.values():
-            for variable in vn.variables:
-                variables_result.append((variable, vn))
+            variables_result.extend((variable, vn) for variable in vn.variables)
         return variables_result
 
     def add_event(self, key, condition, action, compiled_functions=None, terminal=True, direction=-1, compiled=False,
@@ -149,7 +148,7 @@ class Item(Node):
         self.events.append(event)
 
     def add_timestamp_event(self, key: str, action: Callable[[float, dict[str, float]], None],
-                            timestamps: Optional[list] = None, periodicity: Optional[float] = None,
+                            timestamps: list | None = None, periodicity: float | None = None,
                             is_external: bool = False):
         """
         Method for adding time stamped events, that can trigger at a specific time, either given as an explicit list of
@@ -195,10 +194,9 @@ class Item(Node):
         next_item_path = item_path.get_next_item_path()
         if self.tag == current_item and next_item_path:
             return None
-        elif self.tag == current_item and next_item_path is None:
+        if self.tag == current_item and next_item_path is None:
             return self
-        else:
-            return None
+        return None
 
     def set_logger_level(self, logger_level=None):
         self.logger_level = logger_level

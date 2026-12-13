@@ -1,30 +1,33 @@
+from collections.abc import Sequence
 from copy import copy
-from typing import Sequence
 
 import pandas as pd
 
 
 class AliasedDataFrame:
-    def __init__(self, data, aliases={}, rename_columns=True):
+    def __init__(self, data, aliases=None, rename_columns=True):
+        if aliases is None:
+            aliases = {}
         self.aliases = aliases
         self.rename_columns = rename_columns
         if self.rename_columns:
             tmp = copy(list(data.keys()))
             for key in tmp:
-                if key in self.aliases.keys():
+                if key in self.aliases:
                     data[self.aliases[key]] = data.pop(key)
         self.df = pd.DataFrame(data)
 
     def __getitem__(self, names: str | Sequence[str]):
         if self.rename_columns:
             if isinstance(names, str):
-                return self.df[self.aliases[names] if names in self.aliases else names]
+                return self.df[self.aliases.get(names, names)]
             if isinstance(names, Sequence):
-                df = self.df[[self.aliases[name] if name in self.aliases else name for name in names]]
+                df = self.df[[self.aliases.get(name, name) for name in names]]
                 df.columns = list(names)
                 return df
         else:
             return self.df[names]
+        return None
 
     @property
     def index(self):
@@ -33,9 +36,9 @@ class AliasedDataFrame:
     def get(self, names: str | Sequence[str]):
         if self.rename_columns:
             if isinstance(names, str):
-                return self.df.get(self.aliases[names] if names in self.aliases else names)
+                return self.df.get(self.aliases.get(names, names))
             if isinstance(names, Sequence):
-                df = self.df.get([self.aliases[name] if name in self.aliases else name for name in names])
-                return df
+                return self.df.get([self.aliases.get(name, name) for name in names])
         else:
             return self.df.get(names)
+        return None

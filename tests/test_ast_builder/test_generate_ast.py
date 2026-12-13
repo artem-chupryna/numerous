@@ -1,15 +1,15 @@
-import pytest
-from pytest import approx
 import ast
+import os
 
+import numpy as np
+import pytest
+
+from numerous.engine.model.lowering.ast_builder import ASTBuilder
 from numerous.engine.model.lowering.utils import VariableArgument
 from numerous.engine.model.utils import Imports
 
 imports = Imports()
 imports.add_as_import("numpy", "np")
-from numerous.engine.model.lowering.ast_builder import ASTBuilder
-import numpy as np
-import os
 
 initial_values = np.arange(1, 10, dtype=np.float64)
 filename = 'ast_IR_code.txt'
@@ -88,7 +88,7 @@ def test_ast_1_to_1_mapping_state():
 
     diff, var_func, _ = ast_program.generate(imports)
 
-    assert approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([2.1, 8, 9.])
+    assert pytest.approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([2.1, 8, 9.])
 
 
 def test_ast_1_to_1_mapping_parameter():
@@ -99,7 +99,7 @@ def test_ast_1_to_1_mapping_parameter():
 
     diff, var_func, _ = ast_program.generate(imports)
 
-    assert approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([5, 8, 9.])
+    assert pytest.approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([5, 8, 9.])
 
 
 def test_ast_n_to_1_sum_mapping():
@@ -112,7 +112,7 @@ def test_ast_n_to_1_sum_mapping():
 
     diff, var_func, _ = ast_program.generate(imports)
 
-    assert approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([9.3, 8, 9.])
+    assert pytest.approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([9.3, 8, 9.])
 
 
 def test_ast_1_to_n_mapping():
@@ -124,7 +124,7 @@ def test_ast_1_to_n_mapping():
 
     diff, var_func, _ = ast_program.generate(imports)
 
-    assert approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([2.1, 2.1, 9.])
+    assert pytest.approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([2.1, 2.1, 9.])
 
 
 def test_ast_1_function():
@@ -140,8 +140,8 @@ def test_ast_1_function():
 
     diff, var_func, _ = ast_program.generate(imports)
 
-    assert approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([50, -50, 9.])
-    assert approx(diff(np.array([2.3, 2.2, 2.1]), np.array([0.0]))) == np.array([-100, 100, 9.])
+    assert pytest.approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([50, -50, 9.])
+    assert pytest.approx(diff(np.array([2.3, 2.2, 2.1]), np.array([0.0]))) == np.array([-100, 100, 9.])
 
 
 def test_ast_nested_function_and_mapping():
@@ -160,8 +160,8 @@ def test_ast_nested_function_and_mapping():
 
     diff, var_func, _ = ast_program.generate(imports)
 
-    assert approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([50, -50, 9.])
-    assert approx(diff(np.array([2.3, 2.2, 2.1]), np.array([0.0]))) == np.array([-99, 99, 9.])
+    assert pytest.approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([50, -50, 9.])
+    assert pytest.approx(diff(np.array([2.3, 2.2, 2.1]), np.array([0.0]))) == np.array([-99, 99, 9.])
 
 
 def test_ast_1_function_and_mapping():
@@ -180,16 +180,16 @@ def test_ast_1_function_and_mapping():
 
     diff, var_func, _ = ast_program.generate(imports)
 
-    assert approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([50, -50, 9.])
-    assert approx(diff(np.array([2.3, 2.2, 2.1]), np.array([0.0]))) == np.array([-100, 100, 9.])
+    assert pytest.approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([50, -50, 9.])
+    assert pytest.approx(diff(np.array([2.3, 2.2, 2.1]), np.array([0.0]))) == np.array([-100, 100, 9.])
 
 
 def test_ast_unordered_vars():
     ast_program = ASTBuilder(initial_values, variable_distributed, GLOBAL_VARS, STATES, DERIVATIVES)
     ast_program.add_external_function(eval_ast, eval_ast_signature, number_of_args=4, target_ids=[2, 3])
     diff, var_func, _ = ast_program.generate(imports)
-    assert approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([2., 3., 4.])
-    assert approx(var_func()) == np.array([1., 2., 3., 4., 2.1, 6., 7., 2.2, 2.3])
+    assert pytest.approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([2., 3., 4.])
+    assert pytest.approx(var_func()) == np.array([1., 2., 3., 4., 2.1, 6., 7., 2.2, 2.3])
 
 
 def test_ast_1_function_and_mapping_unordered_vars():
@@ -207,8 +207,8 @@ def test_ast_1_function_and_mapping_unordered_vars():
                             targets=[VariableArgument("oscillator1.mechanics.x_dot", IS_GLOBAL_VAR)])
 
     diff, var_func, _ = ast_program.generate(imports)
-    assert approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([50., -50., 4.])
-    assert approx(diff(np.array([2.3, 2.2, 2.1]), np.array([0.0]))) == np.array([-100, 100, 4.])
+    assert pytest.approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([50., -50., 4.])
+    assert pytest.approx(diff(np.array([2.3, 2.2, 2.1]), np.array([0.0]))) == np.array([-100, 100, 4.])
 
 
 def test_ast_1_function_and_mappings():
@@ -237,9 +237,9 @@ def test_ast_1_function_and_mappings():
 
     diff, var_func, _ = ast_program.generate(imports)
 
-    assert approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([7., 100., 9.])
+    assert pytest.approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([7., 100., 9.])
 
-    assert approx(var_func()) == np.array([2.1, 2.2, 2.3, -100., 50., 6., 7., 100., 9.])
+    assert pytest.approx(var_func()) == np.array([2.1, 2.2, 2.3, -100., 50., 6., 7., 100., 9.])
 
 
 def test_ast_2_function_and_mappings():
@@ -254,9 +254,9 @@ def test_ast_2_function_and_mappings():
                          target_ids=[2, 3])
     diff, var_func, _ = ast_program.generate(imports)
 
-    assert approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([7., 100., 9.])
+    assert pytest.approx(diff(np.array([2.1, 2.2, 2.3]), np.array([0.0]))) == np.array([7., 100., 9.])
 
-    assert approx(var_func()) == np.array([2.1, 2.2, 2.3, -100., 5., 6., 7., 100., 9.])
+    assert pytest.approx(var_func()) == np.array([2.1, 2.2, 2.3, -100., 5., 6., 7., 100., 9.])
 
 
 def test_ast_loop_seq():
@@ -275,9 +275,9 @@ def test_ast_loop_seq():
 
     diff, var_func, _ = ast_program.generate(imports)
 
-    assert approx(diff(np.array([2.6, 2.2, 2.3]), np.array([0.0]))) == np.array([7, 50., -50])
-    ##Note that state is not changed. States can only be changed by the solver
-    assert approx(var_func()) == np.array([2.6, 2.2, 2.3, 50, -50., 6., 7., 50., -50.])
+    assert pytest.approx(diff(np.array([2.6, 2.2, 2.3]), np.array([0.0]))) == np.array([7, 50., -50])
+    # Note that state is not changed. States can only be changed by the solver
+    assert pytest.approx(var_func()) == np.array([2.6, 2.2, 2.3, 50, -50., 6., 7., 50., -50.])
 
 
 def test_ast_loop_mix():
@@ -291,8 +291,8 @@ def test_ast_loop_mix():
          "oscillator1.mechanics.z_dot"]], targets_ids=[1, 3])
 
     diff, var_func, _ = ast_program.generate(imports)
-    assert approx(diff(np.array([2.6, 2.2, 2.3]), np.array([0.0]))) == np.array([50, 8, -50])
-    assert approx(var_func()) == np.array([2.6, 2.2, 50, 4, -50., 6., 50, 8., -50.])
+    assert pytest.approx(diff(np.array([2.6, 2.2, 2.3]), np.array([0.0]))) == np.array([50, 8, -50])
+    assert pytest.approx(var_func()) == np.array([2.6, 2.2, 50, 4, -50., 6., 50, 8., -50.])
 
 
 def test_ast_idx_write():
@@ -304,5 +304,5 @@ def test_ast_idx_write():
 
     var_write(100, 4)
 
-    assert approx(var_func()) == np.array([1.0, 2.0, 3.0, 4., 100., 6., 7., 8., 9.])
-    assert approx(diff(np.array([2.6, 2.2, 2.3]), np.array([0.0]))) == np.array([100, 100., 9.])
+    assert pytest.approx(var_func()) == np.array([1.0, 2.0, 3.0, 4., 100., 6., 7., 8., 9.])
+    assert pytest.approx(diff(np.array([2.6, 2.2, 2.3]), np.array([0.0]))) == np.array([100, 100., 9.])

@@ -1,13 +1,10 @@
+import numpy as np
 import pytest
 
-from pytest import approx
-
 from numerous.engine.model import Model
-
-from numerous.engine.system import Subsystem, ConnectorItem, Item, ConnectorTwoWay
-from numerous.multiphysics import EquationBase, Equation
-from tests.test_equations import TestEq_ground, Test_Eq, TestEq_input
-import numpy as np
+from numerous.engine.system import ConnectorItem, ConnectorTwoWay, Item, Subsystem
+from numerous.multiphysics import Equation, EquationBase
+from tests.test_equations import Test_Eq, TestEq_ground, TestEq_input
 
 
 @pytest.fixture
@@ -62,7 +59,7 @@ def ms1(simple_item):
 
 @pytest.fixture
 def ms2():
-    class I(Item):
+    class InputItem(Item):
         def __init__(self, tag, P, T, R):
             super().__init__(tag)
 
@@ -87,11 +84,11 @@ def ms2():
         def __init__(self, tag):
             super().__init__(tag)
 
-            input = I('1', P=100, T=0, R=10)
+            input = InputItem('1', P=100, T=0, R=10)
             item1 = T('2', T=0, R=5)
             item2 = T('3', T=0, R=3)
             item3 = T('4', T=0, R=2)
-            ## RG is redundant we use item3.R as a last value of R in a chain
+            # RG is redundant we use item3.R as a last value of R in a chain
             ground = G('5', TG=10, RG=2)
 
             input.t1.T_o.add_mapping(item1.t1.T)
@@ -117,19 +114,18 @@ def ms2():
     return S2('S2_diff')
 
 
-
 @pytest.fixture
 def ms3():
-    class I(ConnectorItem):
+    class InputItem(ConnectorItem):
         def __init__(self, tag, P, T, R):
-            super(I, self).__init__(tag)
+            super().__init__(tag)
 
             self.create_binding('output')
 
             t1 = self.create_namespace('t1')
 
             t1.add_equations([TestEq_input(P=P, T=T, R=R)])
-            ##this line has to be after t1.add_equations since t1 inside output is created there
+            # this line has to be after t1.add_equations since t1 inside output is created there
             self.output.t1.create_variable(name='T')
             t1.T_o = self.output.t1.T
 
@@ -143,7 +139,7 @@ def ms3():
             t1.R_i = self.input.t1.R
             t1.T_i = self.input.t1.T
 
-            ##we ask for variable T
+            # we ask for variable T
             t1.T_o = self.output.t1.T
 
     class G(Item):
@@ -161,11 +157,11 @@ def ms3():
         def __init__(self, tag):
             super().__init__(tag)
 
-            input = I('1', P=100, T=0, R=10)
+            input = InputItem('1', P=100, T=0, R=10)
             item1 = T('2', T=0, R=5)
             item2 = T('3', T=0, R=3)
             item3 = T('4', T=0, R=2)
-            ## RG is redundant we use item3.R as a last value of R in a chain
+            # RG is redundant we use item3.R as a last value of R in a chain
             ground = G('5', TG=10, RG=2)
 
             input.bind(output=item1)
@@ -186,4 +182,4 @@ def test_llvm_diff_function_simple(ms1):
     m2 = Model(ms1, use_llvm=False)
     cm2 = m2._generate_compiled_model(0, 100)
 
-    assert approx(cm1.func(0, np.array([1.0, 1.0, 1.0, 1.0])), rel=0.01) == cm2.func(0, np.array([1.0, 1.0, 1.0, 1.0]))
+    assert pytest.approx(cm1.func(0, np.array([1.0, 1.0, 1.0, 1.0])), rel=0.01) == cm2.func(0, np.array([1.0, 1.0, 1.0, 1.0]))

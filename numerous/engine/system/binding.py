@@ -1,4 +1,5 @@
 from numerous.utils.dict_wrapper import _DictWrapper
+
 from .namespace import VariableNamespaceBase
 
 
@@ -37,7 +38,9 @@ class Binding:
         self.ns[ns.tag] = ns
 
     def __create_binding_varaible_bindings(self, namespace):
-        if namespace.tag in self.binded_item.registered_namespaces.keys():
+        if self.binded_item is None:
+            raise ValueError("A binding requires an item")
+        if namespace.tag in self.binded_item.registered_namespaces:
             for bv in namespace.variables:
                 if bv.mapping:
                     self.binded_item.registered_namespaces[namespace.tag].variables[bv.tag].add_mapping(bv.mapping)
@@ -46,6 +49,8 @@ class Binding:
                         self.binded_item.registered_namespaces[namespace.tag].variables[bv.tag].add_sum_mapping(v)
 
     def __merge_namespaces(self):
+        if self.binded_item is None:
+            raise ValueError("A binding requires an item")
         for namespace in self.ns:
             self.__create_binding_varaible_bindings(namespace)
             self.ns[namespace.tag] = self.binded_item.registered_namespaces[namespace.tag]
@@ -61,12 +66,10 @@ class Binding:
         """
         if self.binded_item:
             if self.binded_item.id == item.id:
-                raise ValueError("item {0} is already binded to binding {1}".format(item.tag, self.name))
-            else:
-                raise ValueError("Binding multiple items to the same binding is not supported")
-        else:
-            self.binded_item = item
-            self.__merge_namespaces()
+                raise ValueError(f"item {item.tag} is already binded to binding {self.name}")
+            raise ValueError("Binding multiple items to the same binding is not supported")
+        self.binded_item = item
+        self.__merge_namespaces()
 
     def is_bindend(self):
         """
@@ -76,4 +79,4 @@ class Binding:
             -------
             is_bindend : bool
               """
-        return not (self.binded_item is None)
+        return self.binded_item is not None

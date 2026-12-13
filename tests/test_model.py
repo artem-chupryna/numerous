@@ -1,17 +1,16 @@
-import pytest
 import numpy as np
-
-from pytest import approx
+import pytest
 
 from numerous.engine.model import Model
 from numerous.engine.simulation import Simulation
-
-from numerous.engine.system import Subsystem, ConnectorItem, Item, ConnectorTwoWay
+from numerous.engine.system import ConnectorItem, ConnectorTwoWay, Item, Subsystem
+from numerous.multiphysics import Equation, EquationBase
 from numerous.utils.logger_levels import LoggerLevel
-from numerous.multiphysics import EquationBase, Equation
-from tests.test_equations import TestEq_ground, Test_Eq, TestEq_input
+from tests.test_equations import Test_Eq, TestEq_ground, TestEq_input
 
 TOL = 1e-6
+
+
 @pytest.fixture
 def test_eq1():
     class TestEq1(EquationBase):
@@ -64,7 +63,7 @@ def ms1(simple_item):
 
 @pytest.fixture
 def ms2():
-    class I(Item):
+    class InputItem(Item):
         def __init__(self, tag, P, T, R):
             super().__init__(tag)
 
@@ -89,11 +88,11 @@ def ms2():
         def __init__(self, tag):
             super().__init__(tag)
 
-            input = I('1', P=100, T=0, R=10)
+            input = InputItem('1', P=100, T=0, R=10)
             item1 = T('2', T=0, R=5)
             item2 = T('3', T=0, R=3)
             item3 = T('4', T=0, R=2)
-            ## RG is redundant we use item3.R as a last value of R in a chain
+            # RG is redundant we use item3.R as a last value of R in a chain
             ground = G('5', TG=10, RG=2)
 
             input.t1.T_o.add_mapping(item1.t1.T)
@@ -121,17 +120,16 @@ def ms2():
 
 @pytest.fixture
 def ms3():
-    class I(ConnectorItem):
+    class InputItem(ConnectorItem):
         def __init__(self, tag, P, T, R):
-            super(I, self).__init__(tag)
+            super().__init__(tag)
 
             self.create_binding('output')
 
             t1 = self.create_namespace('t1')
 
-
             t1.add_equations([TestEq_input(P=P, T=T, R=R)])
-            ##this line has to be after t1.add_equations since t1 inside output is created there
+            # this line has to be after t1.add_equations since t1 inside output is created there
             self.output.t1.create_variable(name='T')
             t1.T_o = self.output.t1.T
 
@@ -145,7 +143,7 @@ def ms3():
             t1.R_i = self.input.t1.R
             t1.T_i = self.input.t1.T
 
-            ##we ask for variable T
+            # we ask for variable T
             t1.T_o = self.output.t1.T
 
     class G(Item):
@@ -163,11 +161,11 @@ def ms3():
         def __init__(self, tag):
             super().__init__(tag)
 
-            input = I('1', P=100, T=0, R=10)
+            input = InputItem('1', P=100, T=0, R=10)
             item1 = T('2', T=0, R=5)
             item2 = T('3', T=0, R=3)
             item3 = T('4', T=0, R=2)
-            ## RG is redundant we use item3.R as a last value of R in a chain
+            # RG is redundant we use item3.R as a last value of R in a chain
             ground = G('5', TG=10, RG=2)
 
             input.bind(output=item1)
@@ -187,12 +185,12 @@ def test_model_var_referencing(ms1, use_llvm):
     m1 = Model(ms1, use_llvm=use_llvm)
     s1 = Simulation(m1, t_start=0, t_stop=1000, num=10)
     s1.solve()
-    assert approx(list(m1.states_as_vector), rel=0.01) == [2010, 1010, 510, 210]
+    assert pytest.approx(list(m1.states_as_vector), rel=0.01) == [2010, 1010, 510, 210]
 
 
 @pytest.mark.skip(reason="Functionality not implemented in current version")
 def test_model_save_only_aliases(ms3):
-    of = OutputFilter(only_aliases=True)
+    of = OutputFilter(only_aliases=True)  # noqa: F821 - skipped pending the OutputFilter API
     m1 = Model(ms3, historian_filter=of)
     s1 = Simulation(m1, t_start=0, t_stop=1000, num=10)
     s1.solve()
@@ -201,7 +199,7 @@ def test_model_save_only_aliases(ms3):
 
 @pytest.mark.skip(reason="Functionality not implemented in current version")
 def test_model_save_only_aliases2(ms3):
-    of = OutputFilter(only_aliases=True)
+    of = OutputFilter(only_aliases=True)  # noqa: F821 - skipped pending the OutputFilter API
     m1 = Model(ms3, historian_filter=of)
     item = m1.search_items('2')[0]
     columns_number = 0
@@ -239,7 +237,7 @@ def test_callback_step_item_model(ms3, use_llvm):
     m1 = Model(ms3)
     m1.add_event("simple", condition, action)
     m1.add_event("simple2", condition2, action2)
-    s1 = Simulation(m1, t_start=0, t_stop=1000, num=100, use_llvm=use_llvm, atol=TOL/1000)
+    s1 = Simulation(m1, t_start=0, t_stop=1000, num=100, use_llvm=use_llvm, atol=TOL / 1000)
     with pytest.raises(ValueError, match=r".*time:119*"):
         s1.solve()
 
@@ -258,7 +256,7 @@ def test_chain_item_model(ms2, use_llvm):
     m1 = Model(ms2, use_llvm=use_llvm)
     s1 = Simulation(m1, t_start=0, t_stop=1000, num=10)
     s1.solve()
-    assert approx(m1.states_as_vector, rel=0.01) == [2010, 1010, 510, 210]
+    assert pytest.approx(m1.states_as_vector, rel=0.01) == [2010, 1010, 510, 210]
 
 
 @pytest.mark.parametrize("use_llvm", [True, False])
@@ -268,7 +266,7 @@ def test_chain_item_binding_model_nested(ms3, use_llvm):
     m1 = Model(ms4, use_llvm=use_llvm)
     s1 = Simulation(m1, t_start=0, t_stop=1000, num=10)
     s1.solve()
-    assert approx(m1.states_as_vector, rel=0.01) == [2010, 1010, 510, 210]
+    assert pytest.approx(m1.states_as_vector, rel=0.01) == [2010, 1010, 510, 210]
 
 
 @pytest.mark.parametrize("use_llvm", [True, False])
@@ -288,7 +286,7 @@ def test_chain_item_binding_model_nested2(ms3, use_llvm):
     s1.solve()
     assert len(m1.path_to_variable) == 52
     assert len(m1.variables) - len(m1.global_variables) == 26
-    assert approx(m1.states_as_vector, rel=0.01) == [2010, 1010, 510, 210]
+    assert pytest.approx(m1.states_as_vector, rel=0.01) == [2010, 1010, 510, 210]
 
 
 @pytest.mark.parametrize("use_llvm", [True, False])
@@ -296,14 +294,14 @@ def test_chain_item_binding_model(ms3, use_llvm):
     m1 = Model(ms3, use_llvm=use_llvm)
     s1 = Simulation(m1, t_start=0, t_stop=1000, num=100)
     s1.solve()
-    assert approx(m1.states_as_vector, rel=0.01) == [2010, 1010, 510, 210]
+    assert pytest.approx(m1.states_as_vector, rel=0.01) == [2010, 1010, 510, 210]
 
 
 class StaticDataTest(EquationBase, Item):
     def __init__(self, tag="tm"):
-        super(StaticDataTest, self).__init__(tag)
+        super().__init__(tag)
 
-        ##will map to variable with the same path in external dataframe/datasource
+        # will map to variable with the same path in external dataframe/datasource
         self.add_parameter('T1', 0)
         self.add_parameter('T2', 0)
         self.add_parameter('T_i1', 0)
@@ -342,7 +340,7 @@ class OuterSystem(Subsystem):
 
 class ExponentialDecay(Subsystem, EquationBase):
     def __init__(self, tag='exp', alpha=0.1):
-        super(ExponentialDecay, self).__init__(tag)
+        super().__init__(tag)
         self.t1 = self.create_namespace('t1')
         self.add_state('x', 1, logger_level=LoggerLevel.INFO)
         self.add_constant('alpha', alpha)
@@ -358,7 +356,7 @@ p1_val = 25
 
 class SetVar(Subsystem, EquationBase):
     def __init__(self, tag='setvar'):
-        super(SetVar, self).__init__(tag)
+        super().__init__(tag)
         self.t1 = self.create_namespace('t1')
         self.add_state('x', 1, logger_level=LoggerLevel.INFO)
         self.add_parameter('p1', p1_val)
@@ -374,8 +372,8 @@ def test_static_system(use_llvm):
     s = Simulation(Model(StaticDataSystem('system_static', n=1), use_llvm=use_llvm), t_start=0, t_stop=100.0, num=100,
                    num_inner=100, max_step=.1)
     s.solve()
-    assert approx(np.array(s.model.historian_df['system_static.tm0.test_nm.T_i1'])[1:]) == np.repeat(0, 100)
-    assert approx(np.array(s.model.historian_df['system_static.tm0.test_nm.T_i2'])[1:]) == np.repeat(0, 100)
+    assert pytest.approx(np.array(s.model.historian_df['system_static.tm0.test_nm.T_i1'])[1:]) == np.repeat(0, 100)
+    assert pytest.approx(np.array(s.model.historian_df['system_static.tm0.test_nm.T_i2'])[1:]) == np.repeat(0, 100)
 
 
 def test_reset_model():
@@ -390,7 +388,7 @@ def test_reset_model():
 
     df_2 = sim2.model.historian_df
 
-    assert approx(df_1['system.t1.x'].values) == df_2['system.t1.x'].values
+    assert pytest.approx(df_1['system.t1.x'].values) == df_2['system.t1.x'].values
 
 
 def test_set_variables():
@@ -410,5 +408,3 @@ def test_get_init_variables():
     model = Model(SetVar(tag='system'))
 
     assert model.get_variables_initial_values()['system.t1.p1'] == p1_val
-
-

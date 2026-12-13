@@ -1,19 +1,22 @@
-import pytest
 import math
-import shutil
 import os.path
-import pandas as pd
-import numpy as np
+import shutil
 
-from numerous.engine.system.external_mappings import ExternalMappingElement
-from numerous.utils.data_loader import InMemoryDataLoader, CSVDataLoader
-from numerous.utils.historian import InMemoryHistorian
-from numerous.engine.system.external_mappings.interpolation_type import InterpolationType
+import numpy as np
+import pandas as pd
+import pytest
+
 from numerous.engine.model import Model
 from numerous.engine.simulation import Simulation
-from numerous.engine.system import Subsystem, Item
+from numerous.engine.system import Item, Subsystem
+from numerous.engine.system.external_mappings import ExternalMappingElement
+from numerous.engine.system.external_mappings.interpolation_type import (
+    InterpolationType,
+)
+from numerous.multiphysics import Equation, EquationBase
+from numerous.utils.data_loader import CSVDataLoader, InMemoryDataLoader
+from numerous.utils.historian import InMemoryHistorian
 from numerous.utils.logger_levels import LoggerLevel
-from numerous.multiphysics import EquationBase, Equation
 
 try:
     FEPS = np.finfo(1.0).eps
@@ -33,13 +36,12 @@ def analytical_solution(tmax, g=9.81, f=0.05, x0=1):
         t_hits.append(t_hit)
         i += 1
 
-    t_hits = np.array(t_hits)
-    return t_hits
+    return np.array(t_hits)
 
 
 class StaticDataTest(EquationBase, Item):
     def __init__(self, tag="tm"):
-        super(StaticDataTest, self).__init__(tag)
+        super().__init__(tag)
 
         # will map to variable with the same path in external dataframe/datasource
         self.add_parameter('T1', 0)
@@ -57,7 +59,7 @@ class StaticDataTest(EquationBase, Item):
 
 class SubSubSystem(Subsystem):
     def __init__(self, tag='system', n=3, external_mappings=None, data_loader=None):
-        super(SubSubSystem, self).__init__(tag=tag, external_mappings=external_mappings, data_loader=data_loader)
+        super().__init__(tag=tag, external_mappings=external_mappings, data_loader=data_loader)
         o_s = []
         for i in range(n):
             o = StaticDataSystem('sub' + str(i))
@@ -148,15 +150,13 @@ def step_solver(sim, t0: float, tmax: float, dt: float):
         t_new, t_ = sim.step_solve(t_, dt)
 
     sim.model.create_historian_df()
-    df = sim.model.historian_df
-    return df
+    return sim.model.historian_df
 
 
 def normal_solver(sim, t0: float, tmax: float, dt: float):
     sim.solve()
 
-    df = sim.model.historian_df
-    return df
+    return sim.model.historian_df
 
 
 def inmemorydataloader(df=None, **kwargs):
@@ -177,11 +177,10 @@ def tmpdir():
 @pytest.fixture
 def external_data():
     def fn(t0=0, tmax=5, dt_data=0.5):
-        data = {'time': np.arange(t0, tmax + dt_data, dt_data),
+        return {'time': np.arange(t0, tmax + dt_data, dt_data),
                 'Dew Point Temperature {C}': np.arange(t0, tmax + dt_data, dt_data) + 1,
                 }
-        return data
-    yield fn
+    return fn
 
 
 @pytest.fixture
@@ -207,13 +206,12 @@ def simulation(tmpdir: tmpdir):
 
         historian = InMemoryHistorian()
         historian.max_size = historian_max_size
-        s = Simulation(
+        return Simulation(
             Model(system
                   ('system_external', external_mappings=external_mappings, data_loader=data_loader),
                   historian=historian, use_llvm=use_llvm),
             t_start=t0, t_stop=tmax, num=len(np.arange(0, tmax, dt_eval)), max_step=max_step, rtol=rtol, atol=atol)
-        return s
-    yield fn
+    return fn
 
 
 @pytest.mark.parametrize("system", [StaticDataSystem, StaticDataSystemWithBall])
@@ -243,9 +241,9 @@ def test_external_data_multiple(use_llvm, system, external_data):
     external_mappings.append(ExternalMappingElement
                              ("inmemory", index_to_timestep_mapping, index_to_timestep_mapping_start, 1,
                               dataframe_aliases))
-    external_mappings_outer.append((ExternalMappingElement
+    external_mappings_outer.append(ExternalMappingElement
                                     ("inmemory", index_to_timestep_mapping, index_to_timestep_mapping_start, 1,
-                                     dataframe_aliases_outer)))
+                                     dataframe_aliases_outer))
     data_loader = InMemoryDataLoader(df)
     system_outer = OuterSystem('system_outer',
                                system('system_external', n=1, external_mappings=external_mappings,

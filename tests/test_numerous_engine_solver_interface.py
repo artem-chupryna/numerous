@@ -1,22 +1,22 @@
-from numerous.engine.system import Subsystem, Item
-from numerous.multiphysics import EquationBase, Equation
+import pytest
+
 from numerous.engine.model import Model
 from numerous.engine.simulation import Simulation
-from numerous.utils.logger_levels import LoggerLevel
+from numerous.engine.system import Item, Subsystem
+from numerous.multiphysics import Equation, EquationBase
 from numerous.utils.historian import InMemoryHistorian
-import pytest
-from pytest import approx
+from numerous.utils.logger_levels import LoggerLevel
 
 
 class AbsTestSystem(Subsystem):
     def __init__(self, tag='abstestsys', item: Item = None):
-        super(AbsTestSystem, self).__init__(tag)
+        super().__init__(tag)
         self.register_item(item)
 
 
 class AbsTestItem(Item, EquationBase):
     def __init__(self, tag='abstest'):
-        super(AbsTestItem, self).__init__(tag)
+        super().__init__(tag)
         self.t1 = self.create_namespace('t1')
         self.add_state('x', 0, logger_level=LoggerLevel.INFO)
         self.add_state('y', 10, logger_level=LoggerLevel.INFO)
@@ -30,12 +30,10 @@ class AbsTestItem(Item, EquationBase):
         x_dot = 0
         y_dot = 0.001 * (scope.x - scope.y)
 
-        if scope.y < 0:
-            if scope.x <= scope.x_max:
-                x_dot = - scope.k * scope.y
-        if scope.y > 0:
-            if scope.x >= -scope.x_max:
-                x_dot = - scope.k * scope.y
+        if scope.y < 0 and scope.x <= scope.x_max:
+            x_dot = - scope.k * scope.y
+        if scope.y > 0 and scope.x >= -scope.x_max:
+            x_dot = - scope.k * scope.y
 
         scope.x_dot = x_dot
         scope.y_dot = y_dot
@@ -43,19 +41,19 @@ class AbsTestItem(Item, EquationBase):
 
 @pytest.fixture
 def model():
-    def i_model(historian_max_size=2000, historian=InMemoryHistorian()):
+    def i_model(historian_max_size=2000, historian=None):
+        if historian is None:
+            historian = InMemoryHistorian()
         sys = AbsTestSystem(item=AbsTestItem())
         historian.max_size = historian_max_size
-        model = Model(system=sys, logger_level=LoggerLevel.INFO, use_llvm=True, historian=historian)
-        return model
+        return Model(system=sys, logger_level=LoggerLevel.INFO, use_llvm=True, historian=historian)
 
-    yield i_model
+    return i_model
 
 
 @pytest.fixture
 def variables(model: model):
-    variables = model().get_variables()
-    return variables
+    return model().get_variables()
 
 
 @pytest.fixture
@@ -83,22 +81,20 @@ def step_solver(simulation: simulation):
             if t >= 1000:
                 break
         sim.model.create_historian_df()
-        df = sim.model.historian_df
-        return df
+        return sim.model.historian_df
 
-    yield fn
+    return fn
 
 
-@pytest.fixture()
+@pytest.fixture
 def normal_solver(simulation: simulation):
     def fn(method: str, historian_max_size=2000, historian=None):
         sim = simulation(method=method, historian_max_size=historian_max_size,
                          historian=historian)
         sim.solve()
-        df = sim.model.historian_df
-        return df
+        return sim.model.historian_df
 
-    yield fn
+    return fn
 
 
 def test_numerous_solver(normal_solver: normal_solver, step_solver: step_solver):
@@ -108,14 +104,14 @@ def test_numerous_solver(normal_solver: normal_solver, step_solver: step_solver)
     df_normal_solver = normal_solver(method='RK45', historian=InMemoryHistorian(),
                                      historian_max_size=2000)
 
-    assert df_step['abstestsys.abstest.t1.x'].values == approx(df_normal_solver['abstestsys.abstest.t1.x'].values,
-                                                               rel=rel), \
+    assert df_step['abstestsys.abstest.t1.x'].values == pytest.approx(df_normal_solver['abstestsys.abstest.t1.x'].values,
+                                                                      rel=rel), \
         f"results do not match within relative tolerance {rel}"
 
 
 def test_store_historian(normal_solver: normal_solver, step_solver: step_solver):
     results = {}
-    for solver, name in zip([normal_solver, step_solver], ["normal_solver", "step_solver"]):
+    for solver, name in zip([normal_solver, step_solver], ["normal_solver", "step_solver"], strict=False):
 
         df_split = solver(method='RK45', historian=InMemoryHistorian(),
                           historian_max_size=10)
@@ -125,7 +121,7 @@ def test_store_historian(normal_solver: normal_solver, step_solver: step_solver)
 
         results.update({name: [df_split, df_single]})
 
-        assert approx(df_split["abstestsys.abstest.t1.x"]) == df_single["abstestsys.abstest.t1.x"], \
+        assert pytest.approx(df_split["abstestsys.abstest.t1.x"]) == df_single["abstestsys.abstest.t1.x"], \
             f"failed for {name}"
-        assert approx(df_split["abstestsys.abstest.t1.y"]) == df_single["abstestsys.abstest.t1.y"], \
+        assert pytest.approx(df_split["abstestsys.abstest.t1.y"]) == df_single["abstestsys.abstest.t1.y"], \
             "failed for {name}"

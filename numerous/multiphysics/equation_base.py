@@ -1,7 +1,9 @@
+import numbers
 import uuid
 from collections import deque
+from collections.abc import Callable
+
 import numpy as np
-import numbers
 
 from numerous.engine.variables import VariableBase, VariableDescription, VariableType
 from numerous.multiphysics.equation_decorators import InlineEquation
@@ -22,8 +24,7 @@ class VariableDescriptionMap(VariableBase):
         else:
             self.variables_descriptions[variable_description.tag].update = True
             return
-            raise ValueError('Variable description with tag {} is already exist in equation {}'.format(
-                variable_description.tag, self.equation.tag))
+            raise ValueError(f'Variable description with tag {variable_description.tag} is already exist in equation {self.equation.tag}')
 
     # refactored in a more functional way
     def __iter__(self):
@@ -35,8 +36,7 @@ class VariableDescriptionMap(VariableBase):
     def __next__(self):
         if self.variables_descriptions_deque:
             return self.variables_descriptions_deque.pop()
-        else:
-            raise StopIteration
+        raise StopIteration
 
 
 class Mapping:
@@ -47,6 +47,8 @@ class Mapping:
 
 
 class EquationBase:
+    set_equation: bool
+
     """
     Equations governing the behavior of the objects in the model and their interactions
      are defined in classes extending the :class:`numerous.multiphysics.Equation`.
@@ -56,10 +58,10 @@ class EquationBase:
     def __init__(self, tag=None):
         if tag:
             self.tag = tag
-        self.equations = []
+        self.equations: list[Callable] = []
         self.new_variable_idx = 0
         self.variables_descriptions = VariableDescriptionMap(self)
-        super(EquationBase, self).__init__()
+        super().__init__()
         method_list = [func for func in dir(self) if callable(getattr(self, func)) and not func.startswith("__")]
         for method in method_list:
             method_call = getattr(self, method)
@@ -93,7 +95,7 @@ class EquationBase:
             setattr(self, 'integrate_' + tag, integrate_source_)
             self.equations.append(integrate_source_)
 
-    def add_parameters(self, parameters: dict or list):
+    def add_parameters(self, parameters: dict | list):
         if isinstance(parameters, dict):
             for p, v in parameters.items():
                 if isinstance(v, numbers.Number):

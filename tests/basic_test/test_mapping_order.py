@@ -1,15 +1,14 @@
 import pytest
-from pytest import approx
 
-from numerous.multiphysics.equation_decorators import Equation
-from numerous.multiphysics.equation_base import EquationBase
-from numerous.engine.system import Item, Subsystem
 from numerous.engine.model import Model
+from numerous.engine.system import Item, Subsystem
+from numerous.multiphysics.equation_base import EquationBase
+from numerous.multiphysics.equation_decorators import Equation
 
 
 class Item1(Item, EquationBase):
     def __init__(self, tag='item1'):
-        super(Item1, self).__init__(tag)
+        super().__init__(tag)
         self.t1 = self.create_namespace('t1')
         self.add_state('x', 0)
         self.add_state('y', 0)
@@ -24,7 +23,7 @@ class Item1(Item, EquationBase):
 
 class System(Subsystem, EquationBase):
     def __init__(self, tag='system'):
-        super(System, self).__init__(tag)
+        super().__init__(tag)
         self.t1 = self.create_namespace('t1')
         self.add_parameter('x_temp', 0)
         self.add_parameter('y_temp', 0)
@@ -52,7 +51,7 @@ class System(Subsystem, EquationBase):
 
 class Main(Subsystem):
     def __init__(self, tag='main'):
-        super(Main, self).__init__(tag)
+        super().__init__(tag)
         system = System()
         self.register_item(system)
 
@@ -63,6 +62,6 @@ def test_deriv_order(use_llvm):
     model = Model(m, use_llvm=use_llvm)
     import numpy as np
     expected = np.array([3, 2.5, 1., 1.])
-    assert approx(model.compiled_compute(np.array([0., 0., 0., 0.]), np.array([0.]))) == expected
+    assert pytest.approx(model.compiled_compute(np.array([0., 0., 0., 0.]), np.array([0.]))) == expected
     expected_2 = [3.4, 3.7, 1.3, 1.8]
-    assert approx(model.compiled_compute(np.array([1., 2., 3., 4.]), np.array([0.]))) == expected_2
+    assert pytest.approx(model.compiled_compute(np.array([1., 2., 3., 4.]), np.array([0.]))) == expected_2

@@ -1,12 +1,12 @@
 import os.path
 
-from numerous.engine.simulation import Simulation
-from numerous.engine.system import Subsystem, Item
 from numerous.engine.model import Model
-from tests.test_equations import TestEq_input, Test_Eq, TestEq_ground
+from numerous.engine.simulation import Simulation
+from numerous.engine.system import Item, Subsystem
+from tests.test_equations import Test_Eq, TestEq_ground, TestEq_input
 
 
-class I(Item):
+class InputItem(Item):
     def __init__(self, tag, P, T, R):
         super().__init__(tag)
 
@@ -34,9 +34,8 @@ class S2N(Subsystem):
     def __init__(self, tag, n):
         super().__init__(tag)
         items = []
-        input = I('1', P=100, T=0, R=10)
-        for i in range(n):
-            items.append(T(str(i + 2), T=1, R=5))
+        input = InputItem('1', P=100, T=0, R=10)
+        items.extend(T(str(i + 2), T=1, R=5) for i in range(n))
         ground = G(str(n + 2), TG=10, RG=2)
 
         input.t1.T_o.add_mapping(items[0].t1.T)
@@ -55,8 +54,7 @@ class S2N(Subsystem):
                 items[item].t1.T_o.add_mapping(items[item + 1].t1.T)
 
         r_items = [input]
-        for i in items:
-            r_items.append(i)
+        r_items.extend(items)
         r_items.append(ground)
         self.register_items(r_items)
 
@@ -75,5 +73,3 @@ def test_caching_model(monkeypatch, tmpdir):
     s2 = Simulation(cached_model, t_start=0, t_stop=2, num=2)
     s2.solve()
     assert all(s1.model.states_as_vector == s2.model.states_as_vector)
-
-

@@ -1,5 +1,6 @@
 import numpy as np
-from numerous.multiphysics import EquationBase, Equation
+
+from numerous.multiphysics import Equation, EquationBase
 
 
 class TestEq_input(EquationBase):

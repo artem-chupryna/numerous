@@ -1,14 +1,9 @@
-from numerous.multiphysics.equation_decorators import Equation
-from numerous.multiphysics.equation_base import EquationBase
-from numerous.engine.system.item import Item
-from numerous.engine.system import Subsystem, ConnectorTwoWay, ItemsStructure
-
 import numpy as np
 
-if __name__ == "__main__":
-    from numerous.engine import model, simulation
-    from time import time
-    from matplotlib import pyplot as plt
+from numerous.engine.system import ConnectorTwoWay, ItemsStructure, Subsystem
+from numerous.engine.system.item import Item
+from numerous.multiphysics.equation_base import EquationBase
+from numerous.multiphysics.equation_decorators import Equation
 
 
 class DampenedOscillator(EquationBase, Item):
@@ -17,7 +12,7 @@ class DampenedOscillator(EquationBase, Item):
     """
 
     def __init__(self, tag="tm", x0=1, k=1, c=1, a=1):
-        super(DampenedOscillator, self).__init__(tag)
+        super().__init__(tag)
 
         # define variables
         self.add_constant('k', k)
@@ -80,7 +75,7 @@ class SpringCoupling(ConnectorTwoWay):
         mechanics = self.create_namespace('mechanics')
         mechanics.add_equations([Spring_Equation(k=k, dx0=dx0)])
 
-        # 2 Create variables H and mdot in side 1 adn 2
+        # 2 Create variables H and mdot in side 1 and 2
         # (side 1 represents a connection with one tank, with related liquid height H_1)
         # (side 1 represents a connection with the second tank, with related liquid height H_2)
         self.side1.mechanics.create_variable(name='v_dot')
@@ -90,12 +85,15 @@ class SpringCoupling(ConnectorTwoWay):
         self.side2.mechanics.create_variable(name='x')
 
         # Map variables between binding and internal variables for side 1 and 2
-        # This is needed to update the values of the variables in the binding according to the equtions of the items
+        # This is needed to update the values of the variables in the binding according to the equations of the items
         mechanics.x1 = self.side1.mechanics.x
         mechanics.x2 = self.side2.mechanics.x
 
+
 class OscillatorSystem2(Subsystem):
-    def __init__(self, tag, c=1, k=1, x0=[10, 8], a=1, n=1):
+    def __init__(self, tag, c=1, k=1, x0=None, a=1, n=1):
+        if x0 is None:
+            x0 = [10, 8]
         super().__init__(tag)
         oscillators = []
 
@@ -126,13 +124,16 @@ class OscillatorSystem2(Subsystem):
             spc3.side1.mechanics.v_dot += spc3.mechanics.F1
             spc3.side2.mechanics.v_dot += spc3.mechanics.F2
 
-            te = TestEq(k=0)
-            spc3.mechanics.k = te.mechanics.k
+            test_eq = TestEq(k=0)
+            spc3.mechanics.k = test_eq.mechanics.k
             # Register the items to the subsystem to make it recognize them.
-            self.register_items([spc3, te])
+            self.register_items([spc3, test_eq])
+
 
 class OscillatorSystem(Subsystem):
-    def __init__(self, tag, c=1, k=1, x0=[10, 8], a=1, n=2):
+    def __init__(self, tag, c=1, k=1, x0=None, a=1, n=2):
+        if x0 is None:
+            x0 = [10, 8]
         super().__init__(tag)
         oscillators = []
         for i in range(n):
@@ -162,16 +163,18 @@ class OscillatorSystem(Subsystem):
             spc3.side1.mechanics.v_dot += spc3.mechanics.F1
             spc3.side2.mechanics.v_dot += spc3.mechanics.F2
 
-            te = TestEq(k=0)
-            spc3.mechanics.k = te.mechanics.k
+            test_eq = TestEq(k=0)
+            spc3.mechanics.k = test_eq.mechanics.k
             # Register the items to the subsystem to make it recognize them.
-            self.register_items([spc3, te])
+            self.register_items([spc3, test_eq])
 
 
 if __name__ == "__main__":
-    from numerous.engine import model, simulation
     from time import time
+
     from matplotlib import pyplot as plt
+
+    from numerous.engine import model, simulation
 
     subsystem = OscillatorSystem('system', k=0.01, c=0.001, a=0, n=2, x0=[1, 2, 3])
     # Define simulation

@@ -1,17 +1,20 @@
+from typing import TYPE_CHECKING
+
 import pytest
-from pytest import approx
 
 from numerous.engine import simulation
 from numerous.engine.model import Model
-
 from numerous.engine.system import Item, Subsystem
 from numerous.multiphysics.equation_base import EquationBase
 from numerous.multiphysics.equation_decorators import Equation
 
+if TYPE_CHECKING:
+    from external_functions import if_replacement
+
 
 class SingleAssign(Item, EquationBase):
     def __init__(self, tag='item1'):
-        super(SingleAssign, self).__init__(tag)
+        super().__init__(tag)
         self.t1 = self.create_namespace('t1')
         self.add_state('x', 0)
         self.t1.add_equations([self])
@@ -23,20 +26,20 @@ class SingleAssign(Item, EquationBase):
 
 class TupleToTupleAssign(Item, EquationBase):
     def __init__(self, tag='item2'):
-        super(TupleToTupleAssign, self).__init__(tag)
+        super().__init__(tag)
         self.t1 = self.create_namespace('t1')
         self.add_state('x', 0)
         self.t1.add_equations([self])
 
     @Equation()
     def eval(self, scope):
-        el1, el2 = 1, 2
+        el1, _ = 1, 2
         scope.x_dot = el1
 
 
 class TupleToVarAssign(Item, EquationBase):
     def __init__(self, tag='item3'):
-        super(TupleToVarAssign, self).__init__(tag)
+        super().__init__(tag)
         self.t1 = self.create_namespace('t1')
         self.add_state('x', 0)
         self.t1.add_equations([self])
@@ -50,7 +53,7 @@ class TupleToVarAssign(Item, EquationBase):
 
 class TupleToFuncAssign(Item, EquationBase):
     def __init__(self, tag='item4'):
-        super(TupleToFuncAssign, self).__init__(tag)
+        super().__init__(tag)
         self.t1 = self.create_namespace('t1')
         self.add_state('x', 0)
         self.t1.add_equations([self])
@@ -63,7 +66,7 @@ class TupleToFuncAssign(Item, EquationBase):
 
 class SingleBinaryOperator(Item, EquationBase):
     def __init__(self, tag='item1'):
-        super(SingleBinaryOperator, self).__init__(tag)
+        super().__init__(tag)
         self.t1 = self.create_namespace('t1')
         self.add_state('x', 0)
         self.add_parameter('t', 0)
@@ -77,7 +80,7 @@ class SingleBinaryOperator(Item, EquationBase):
 
 class SingleUnaryOperator(Item, EquationBase):
     def __init__(self, tag='item1', t=2):
-        super(SingleUnaryOperator, self).__init__(tag)
+        super().__init__(tag)
         self.t1 = self.create_namespace('t1')
         self.add_state('x', 0)
         self.add_parameter('t', t)
@@ -91,7 +94,7 @@ class SingleUnaryOperator(Item, EquationBase):
 
 class System(Subsystem):
     def __init__(self, tag='system', item=None):
-        super(System, self).__init__(tag)
+        super().__init__(tag)
         self.register_items([item])
 
 
@@ -102,7 +105,7 @@ def test_single_assign(use_llvm):
     s = simulation.Simulation(model, t_start=0, t_stop=2.0, num=2, num_inner=2)
     s.solve()
     historian_df = s.model.historian_df
-    assert approx(historian_df['system1.item1.t1.x'][2]) == 2
+    assert pytest.approx(historian_df['system1.item1.t1.x'][2]) == 2
 
 
 @pytest.mark.parametrize("use_llvm", [True, False])
@@ -112,7 +115,7 @@ def test_tuple_assign(use_llvm):
     s = simulation.Simulation(model, t_start=0, t_stop=2.0, num=2, num_inner=2)
     s.solve()
     historian_df = s.model.historian_df
-    assert approx(historian_df['system2.item2.t1.x'][2]) == 2
+    assert pytest.approx(historian_df['system2.item2.t1.x'][2]) == 2
 
 
 @pytest.mark.skip(reason="Functionality not implemented in current version")
@@ -123,7 +126,7 @@ def test_tuple_to_var_assign(use_llvm):
     s = simulation.Simulation(model, t_start=0, t_stop=2.0, num=2, num_inner=2)
     s.solve()
     historian_df = s.model.historian_df
-    assert approx(historian_df['system3.item3.t1.x'][2]) == 2
+    assert pytest.approx(historian_df['system3.item3.t1.x'][2]) == 2
 
 
 @pytest.mark.parametrize("use_llvm", [True, False])
@@ -133,7 +136,7 @@ def test_tuple_to_func_assign(use_llvm):
     s = simulation.Simulation(model, t_start=0, t_stop=2.0, num=2, num_inner=2)
     s.solve()
     historian_df = s.model.historian_df
-    assert approx(historian_df['system4.item4.t1.x'][2]) == 2
+    assert pytest.approx(historian_df['system4.item4.t1.x'][2]) == 2
 
 
 @pytest.mark.parametrize("use_llvm", [True, False])
@@ -143,7 +146,7 @@ def test_single_binary_operator(use_llvm):
     s = simulation.Simulation(model, t_start=0, t_stop=2.0, num=2, num_inner=2)
     s.solve()
     historian_df = s.model.historian_df
-    assert approx(historian_df['system5.item5.t1.x'][2]) == 2
+    assert pytest.approx(historian_df['system5.item5.t1.x'][2]) == 2
 
 
 @pytest.mark.parametrize("use_llvm", [True, False])
@@ -153,7 +156,7 @@ def test_single_unary_operator(use_llvm):
     s = simulation.Simulation(model, t_start=0, t_stop=2.0, num=2, num_inner=2)
     s.solve()
     historian_df = s.model.historian_df
-    assert approx(historian_df['system6.item6.t1.x'][2]) == 2
+    assert pytest.approx(historian_df['system6.item6.t1.x'][2]) == 2
 
 
 @pytest.mark.parametrize("use_llvm", [True, False])
@@ -164,5 +167,5 @@ def test_single_unary_operator_local_variables_are_not_shared(use_llvm):
     s = simulation.Simulation(model, t_start=0, t_stop=2.0, num=2, num_inner=2)
     s.solve()
     historian_df = s.model.historian_df
-    assert approx(historian_df['system7.item7.t1.x'][2]) == 4
-    assert approx(historian_df['system7.item8.t1.x'][2]) == 12
+    assert pytest.approx(historian_df['system7.item7.t1.x'][2]) == 4
+    assert pytest.approx(historian_df['system7.item8.t1.x'][2]) == 12

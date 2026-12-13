@@ -1,16 +1,21 @@
-import pytest
+from typing import TYPE_CHECKING
 
-from numerous.multiphysics.equation_decorators import Equation
-from numerous.multiphysics.equation_base import EquationBase
-from numerous.engine.system.item import Item
-from numerous.engine.system import Subsystem
-from numerous.engine import model, simulation
+import pytest
 from numerous.engine.simulation.solvers.base_solver import solver_types
+
+from numerous.engine import model, simulation
+from numerous.engine.system import Subsystem
+from numerous.engine.system.item import Item
+from numerous.multiphysics.equation_base import EquationBase
+from numerous.multiphysics.equation_decorators import Equation
+
+if TYPE_CHECKING:
+    from external_functions import h_test
 
 
 class DynamicDataTest(EquationBase, Item):
     def __init__(self, tag="tm"):
-        super(DynamicDataTest, self).__init__(tag)
+        super().__init__(tag)
         self.add_parameter('T1', 5)
         self.add_parameter('T_i1', 0)
         mechanics = self.create_namespace('test_nm')

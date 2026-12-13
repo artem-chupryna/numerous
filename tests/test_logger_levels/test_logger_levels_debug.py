@@ -1,13 +1,15 @@
+import copy
+
+import numpy as np
 import pytest
+
 from numerous.engine.model import Model
 from numerous.engine.simulation import Simulation
-from numerous.utils.logger_levels import LoggerLevel
-from numerous.multiphysics.equation_base import EquationBase
-from numerous.multiphysics.equation_decorators import Equation
 from numerous.engine.system.item import Item
 from numerous.engine.system.subsystem import Subsystem
-import numpy as np
-import copy
+from numerous.multiphysics.equation_base import EquationBase
+from numerous.multiphysics.equation_decorators import Equation
+from numerous.utils.logger_levels import LoggerLevel
 
 INFO = LoggerLevel.INFO
 DEBUG = LoggerLevel.DEBUG
@@ -18,12 +20,12 @@ ALL = LoggerLevel.ALL
 def run_before_and_after_tests():
     import shutil
     shutil.rmtree('../tmp', ignore_errors=True)
-    yield
+    return
 
 
 class TestLogItem1(Item, EquationBase):
     def __init__(self, tag='testlogitem1'):
-        super(TestLogItem1, self).__init__(tag)
+        super().__init__(tag)
         self.t1 = self.create_namespace('t1')
         self.add_state('v', 0, logger_level=INFO)
         self.add_state('s', 0.5, logger_level=DEBUG)

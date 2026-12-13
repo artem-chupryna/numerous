@@ -1,8 +1,7 @@
 import pytest
 
-from numerous.engine.variables import VariableDescription, VariableType
 from numerous.engine.system import ConnectorTwoWay, Item
-
+from numerous.engine.variables import VariableDescription, VariableType
 
 
 @pytest.fixture
@@ -43,7 +42,7 @@ def simple_item_2():
 def two_way_connector_item():
     class TestConductor(ConnectorTwoWay):
         def __init__(self, tag):
-            super(TestConductor, self).__init__(tag)
+            super().__init__(tag)
             self.create_namespace('test_namespace')
             self.side1.test_namespace.create_variable(name='T', value=-1)
             self.side1.test_namespace.create_variable(name='P')
@@ -56,8 +55,8 @@ def two_way_connector_item():
 
 
 def test_binding_multiple_add(two_way_connector_item, simple_item_1):
+    two_way_connector_item.bind(side1=simple_item_1)
     with pytest.raises(ValueError, match=r".*already binded to binding.*"):
-        two_way_connector_item.bind(side1=simple_item_1)
         two_way_connector_item.bind(side1=simple_item_1)
 
 
@@ -72,7 +71,6 @@ def test_binding_1(two_way_connector_item, simple_item_1):
     two_way_connector_item.side1.test_namespace.T.value = 1
 
     assert simple_item_1.test_namespace.T.value == 1
-
 
 
 def test_binding_2(two_way_connector_item, simple_item_1):

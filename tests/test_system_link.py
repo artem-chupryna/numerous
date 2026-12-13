@@ -1,16 +1,15 @@
+import numpy as np
 import pytest
-from pytest import approx
 
-from numerous.engine.system import Subsystem, Item
-from numerous.multiphysics import EquationBase, Equation
 from numerous.engine.model import Model
 from numerous.engine.simulation import Simulation
-import numpy as np
+from numerous.engine.system import Item, Subsystem
+from numerous.multiphysics import Equation, EquationBase
 
 
 class InitialValue(Item, EquationBase):
     def __init__(self, tag='initialvalue', x0=1):
-        super(InitialValue, self).__init__(tag)
+        super().__init__(tag)
         self.t1 = self.create_namespace('t1')
         self.add_constant('x', x0)
         self.t1.add_equations([self])
@@ -28,9 +27,7 @@ class Root(Subsystem):
 
 class Level1(Subsystem):
     def __init__(self, tag='level1', N=2, k=0.9, inlet_item=object):
-        super(Level1, self).__init__(tag)
-
-        items = []
+        super().__init__(tag)
 
         for i in range(N):
             item = Base(tag='item_' + str(i), inlet=inlet_item, k=k)
@@ -43,7 +40,7 @@ class Level1(Subsystem):
 
 class Base(Subsystem, EquationBase):
     def __init__(self, tag='level2', inlet=object, k=0.9):
-        super(Base, self).__init__(tag)
+        super().__init__(tag)
         self.t1 = self.create_namespace('t1')
         self.add_parameter('x', 0)
         self.add_parameter('x0', 0)
@@ -83,7 +80,7 @@ def test_system_link_1_5(system15, use_llvm):
     sim.solve()
     df = sim.model.historian_df
 
-    assert approx(np.array(df['root_linktest.linkersubsystem_4.item_0.t1.x'])[1:]) == \
+    assert pytest.approx(np.array(df['root_linktest.linkersubsystem_4.item_0.t1.x'])[1:]) == \
            expected(len(df.index[:-1]), 5, 0.9)
 
 
@@ -96,5 +93,5 @@ def test_system_link_5_1(system51, use_llvm):
     sim.solve()
     df = sim.model.historian_df
 
-    assert approx(np.array(df['root_linktest.linkersubsystem_0.item_4.t1.x'])[1:]) == \
+    assert pytest.approx(np.array(df['root_linktest.linkersubsystem_0.item_4.t1.x'])[1:]) == \
            expected(len(df.index[:-1]), 5, 0.9)

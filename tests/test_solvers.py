@@ -1,16 +1,15 @@
-from pytest import approx
+import pytest
 
 from numerous.engine.model import Model
 from numerous.engine.simulation import Simulation
-
 from numerous.engine.system import Subsystem
+from numerous.multiphysics import Equation, EquationBase
 from numerous.utils.logger_levels import LoggerLevel
-from numerous.multiphysics import EquationBase, Equation
 
 
 class SimpleInt(Subsystem, EquationBase):
     def __init__(self, tag='integrate'):
-        super(SimpleInt, self).__init__(tag)
+        super().__init__(tag)
         self.t1 = self.create_namespace('t1')
         self.add_state('x', 0, logger_level=LoggerLevel.INFO)
         self.t1.add_equations([self])
@@ -29,7 +28,7 @@ def test_euler():
 
     df_1 = sim.model.historian_df
 
-    assert approx(df_1['system.t1.x'], 0.01, 0.01) == df_1['time']
+    assert pytest.approx(df_1['system.t1.x'], 0.01, 0.01) == df_1['time']
 
 
 def test_RK45():
@@ -41,4 +40,4 @@ def test_RK45():
 
     df_1 = sim.model.historian_df
 
-    assert approx(df_1['system.t1.x'], 0.01, 0.01) == df_1['time']
+    assert pytest.approx(df_1['system.t1.x'], 0.01, 0.01) == df_1['time']

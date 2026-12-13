@@ -3,11 +3,11 @@ from math import ceil
 
 import numpy as np
 import pytest
+
 from numerous.engine.model import Model
 from numerous.engine.simulation import Simulation
 from numerous.engine.system import Subsystem
 from numerous.engine.system.fmu_subsystem import FMU_Subsystem
-from pytest import approx
 
 
 class S3(Subsystem):
@@ -32,16 +32,16 @@ def test_bouncing_ball_2_way_pos_hits(use_llvm):
     s.solve()
     pos = np.array(m1.historian_df["q1.BouncingBall_2_way.t1.h"])
     vel = m1.historian_df["q1.BouncingBall_2_way.t1.v"]
-    asign = np.sign(np.array(vel))
-    signchange = ((np.roll(asign, 1) - asign) != 0).astype(int)
+    velocity_sign = np.sign(np.array(vel))
+    signchange = ((np.roll(velocity_sign, 1) - velocity_sign) != 0).astype(int)
     args = np.argwhere(signchange > 0)[2:].flatten()
     num_events = ceil(len(args) / 2)
     missing = len(args) % 2
-    array = np.array([[0,1]]*num_events).flatten()
+    array = np.array([[0, 1]] * num_events).flatten()
     if missing:
         array = array[:-1]
 
-    assert approx(pos[args], rel=1e-3, abs=1e-3) == array
+    assert pytest.approx(pos[args], rel=1e-3, abs=1e-3) == array
 
 
 @pytest.mark.parametrize("use_llvm", [True, False])
@@ -51,8 +51,8 @@ def test_bounsing_ball_2_way_t_hits(use_llvm):
     s = Simulation(m1, t_start=0, t_stop=1, num=10, num_inner=1, max_step=.1)
     s.solve()
     vel = m1.historian_df["q1.BouncingBall_2_way.t1.v"]
-    asign = np.sign(np.array(vel))
-    signchange = ((np.roll(asign, 1) - asign) != 0).astype(int)
+    velocity_sign = np.sign(np.array(vel))
+    signchange = ((np.roll(velocity_sign, 1) - velocity_sign) != 0).astype(int)
     args = np.argwhere(signchange > 0)[2:].flatten()
     t_hits = [0.44928425, 0.69429896, 0.91407356]
-    assert approx(np.array(m1.historian_df["time"][args]), rel=0.01) == t_hits
+    assert pytest.approx(np.array(m1.historian_df["time"][args]), rel=0.01) == t_hits

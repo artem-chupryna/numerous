@@ -1,49 +1,58 @@
 import itertools
 import os
-import pickle
+
+# Trusted model caches use pickle for backwards compatibility.
+import pickle  # nosec B403
 import sys
-
-from typing import Optional, Callable
-
-
-import numpy as np
 import time
 import uuid
+from collections.abc import Callable
+from typing import Optional
 
-from numba import njit
+import numpy as np
 import numpy.typing as npt
-from numba.core.registry import CPUDispatcher
-
-from numba.experimental import jitclass
 import pandas as pd
+from numba import njit
+from numba.core.registry import CPUDispatcher
+from numba.experimental import jitclass
+
 from numerous.engine.model.aliased_dataframe import AliasedDataFrame
-
-from numerous.engine.model.events import generate_event_action_ast, generate_event_condition_ast, replace_path_strings
-from numerous.engine.model.utils import Imports
-from numerous.engine.numerous_event import StateEvent, TimestampEvent, Condition, Action
-from numerous.engine.system.external_mappings import ExternalMapping, EmptyMapping, ExternalMappingUnpacked
-
-from numerous.utils.logger_levels import LoggerLevel
-
-from numerous.utils.historian import InMemoryHistorian
-from numerous.engine.model.graph_representation.mappings_graph import MappingsGraph
-from numerous.engine.model.compiled_model import numba_model_spec, CompiledModel
-from numerous.engine.system.connector import Connector
-
-from numerous.engine.system.subsystem import Subsystem, ItemSet
-from numerous.engine.variables import VariableType, VariableDescription, _VariableFactory
-
-from numerous.engine.model.ast_parser.parser_ast import parse_eq
+from numerous.engine.model.ast_parser.parser_ast import parse_eq, process_mappings
+from numerous.engine.model.compiled_model import CompiledModel, numba_model_spec
+from numerous.engine.model.events import (
+    generate_event_action_ast,
+    generate_event_condition_ast,
+    replace_path_strings,
+)
 from numerous.engine.model.graph_representation.graph import Graph
-from numerous.engine.model.ast_parser.parser_ast import process_mappings
-
+from numerous.engine.model.graph_representation.mappings_graph import MappingsGraph
 from numerous.engine.model.lowering.equations_generator import EquationGenerator
+from numerous.engine.model.lowering.llvm_builder import (
+    LLVMBuilder,
+    bind_model_functions,
+)
+from numerous.engine.model.lowering.llvm_initializer import (
+    create_execution_engine,
+    llvm,
+)
+from numerous.engine.model.utils import Imports
+from numerous.engine.numerous_event import Action, Condition, StateEvent, TimestampEvent
 from numerous.engine.system import SetNamespace
-
+from numerous.engine.system.connector import Connector
+from numerous.engine.system.external_mappings import (
+    EmptyMapping,
+    ExternalMapping,
+    ExternalMappingUnpacked,
+)
+from numerous.engine.system.subsystem import ItemSet, Subsystem
+from numerous.engine.variables import (
+    VariableDescription,
+    VariableType,
+    _VariableFactory,
+)
 from numerous.utils import logger as log
-
-from numerous.engine.model.lowering.llvm_builder import bind_model_functions
-from numerous.engine.model.lowering.llvm_initializer import create_execution_engine, llvm
+from numerous.utils.historian import InMemoryHistorian
+from numerous.utils.logger_levels import LoggerLevel
 
 
 class ModelNamespace:
@@ -54,8 +63,9 @@ class ModelNamespace:
         self.outgoing_mappings = outgoing_mappings
         self.equation_dict = {}
         self.eq_variables_ids = []
-        ##Ordered dictionary.
+        # Ordered dictionary.
         self.variables = {}
+        self.variable_scope = []
         self.set_variables = None
         self.mappings = []
         self.full_tag = item_path + '.' + tag
@@ -70,12 +80,10 @@ class ModelNamespace:
         """
         variables__ = []
         for vs in self.variable_scope:
-            variables___ = []
-            for v in vs:
-                variables___.append(v)
+            variables___ = list(vs)
             variables__.append(variables___)
 
-        variables__ = [list(x) for x in zip(*variables__)]
+        variables__ = [list(x) for x in zip(*variables__, strict=False)]
         variables__ = list(itertools.chain(*variables__))
         variables_ordered = [None] * len(variables__)
         if self.is_set:
@@ -94,8 +102,8 @@ class ModelAssembler:
         tag, namespaces = input_namespace
         variables_ = {}
         for namespace in namespaces:
-            for i, (eq_tag, eq_methods) in enumerate(namespace.equation_dict.items()):
-                scope_id = "{0}_{1}_{2}".format(eq_tag, namespace.tag, tag, str(uuid.uuid4()))
+            for _i, (eq_tag, eq_methods) in enumerate(namespace.equation_dict.items()):
+                scope_id = f"{eq_tag}_{namespace.tag}_{tag}"
                 equation_dict.update({scope_id: (eq_methods, namespace.outgoing_mappings)})
             for v in namespace.ordered_variables():
                 variables_.update({v.id: v})
@@ -110,17 +118,22 @@ class Model:
      so they can be accessed as variable values there.
     """
 
+    data: np.ndarray
+    var_list: list[str]
+
     def __init__(self, system=None,
                  logger_level: LoggerLevel = LoggerLevel.ALL,
                  assemble: bool = True,
-                 imports: dict = None, historian=InMemoryHistorian(),
+                 imports: list[tuple[str, str]] | None = None, historian=None,
                  use_llvm: bool = True,
                  save_to_file: bool = False,
                  generate_graph_pdf: bool = False,
-                 global_variables: dict = None,
+                 global_variables: dict | None = None,
                  export_model: bool = False,
                  clonable: bool = False):
 
+        if system is None:
+            raise ValueError("A model requires a system")
         self.path_to_variable = {}
         self.generate_graph_pdf = generate_graph_pdf
         self.export_model = export_model
@@ -128,7 +141,7 @@ class Model:
         self.logger_level = logger_level
         external_mappings_unpacked = system.get_external_mappings()
         self.system_external_mappings = external_mappings_unpacked
-        self.is_external_data = True if len(external_mappings_unpacked) else False
+        self.is_external_data = bool(len(external_mappings_unpacked))
         self.external_mappings = ExternalMapping(external_mappings_unpacked) if len(
             external_mappings_unpacked) else EmptyMapping()
 
@@ -166,7 +179,7 @@ class Model:
         self.flat_scope_idx_from = None
         self.historian_df = None
         self.aliases = {}
-        self.historian = historian
+        self.historian = InMemoryHistorian() if historian is None else historian
         self.vars_ordered_value = {}
         self.events = []
         self.timestamp_events = []
@@ -186,7 +199,7 @@ class Model:
         self.states_idx = []
         self.derivatives_idx = []
         self.scope_to_variables_idx = []
-        self.numba_model = None
+        self.numba_model: CompiledModel | None = None
 
         self.info = {}
         self.add_global_variable("t", 0.0)
@@ -219,19 +232,17 @@ class Model:
     def __get_mapping__variable(self, variable, depth):
         if variable.mapping and depth > 0:
             return self.__get_mapping__variable(variable.mapping, depth - 1)
-        else:
-            return variable
+        return variable
 
     def _add_global_var(self, name: str, initial_value: float):
         if name in self.global_variables:
             return self.global_variables[name]
-        else:
-            var_desc = VariableDescription(tag=name, initial_value=initial_value,
-                                           type=VariableType.PARAMETER, global_var=True,
-                                           global_var_idx=len(self.global_variables.values()))
-            self.global_variables[name] = _VariableFactory._create_from_variable_desc_unbound(
-                variable_description=var_desc, initial_value=initial_value)
-            return self.global_variables[name]
+        var_desc = VariableDescription(tag=name, initial_value=initial_value,
+                                       type=VariableType.PARAMETER, global_var=True,
+                                       global_var_idx=len(self.global_variables.values()))
+        self.global_variables[name] = _VariableFactory._create_from_variable_desc_unbound(
+            variable_description=var_desc, initial_value=initial_value)
+        return self.global_variables[name]
 
     def add_global_variable(self, name: str, initial_value: float):
         tag = "global_vars_"
@@ -255,15 +266,13 @@ class Model:
         def __get_mapping__idx(variable):
             if variable.mapping:
                 return __get_mapping__idx(variable.mapping)
-            else:
-                return variable.idx_in_scope[0]
+            return variable.idx_in_scope[0]
 
         log.info("Assembling numerous Model")
-        assemble_start = time.time()
+        time.time()
 
         # 1. Create list of model namespaces
-        model_namespaces = {item_id: _ns
-                            for item_id, _ns in self.__add_item(self.system).items()}
+        model_namespaces = dict(self.__add_item(self.system).items())
 
         # 2. Compute dictionaries
         # equation_dict <scope_id, [Callable]>
@@ -277,7 +286,7 @@ class Model:
             if not (variable.global_var):
                 variable.top_item = self.system.id
 
-        for scope_var_idx, var in enumerate(self.variables.values()):
+        for _scope_var_idx, var in enumerate(self.variables.values()):
             if var.mapping:
                 _from = self.__get_mapping__variable(self.variables[var.mapping.id], depth=1)
                 mappings.append((var.id, [_from.id]))
@@ -321,7 +330,7 @@ class Model:
         mapping = []
         other = []
 
-        for sv_id, sv in self.variables.items():
+        for sv in self.variables.values():
             if sv.logger_level is None:
                 sv.logger_level = LoggerLevel.ALL
             if sv.type == VariableType.STATE:
@@ -356,7 +365,7 @@ class Model:
     def _assembly_tail(self):
         self.logged_aliases = {}
 
-        for i, variable in enumerate(self.variables.values()):
+        for _i, variable in enumerate(self.variables.values()):
             if variable.temporary_variable:
                 continue
             if variable.logger_level is None:
@@ -384,10 +393,9 @@ class Model:
 
         for varname, ix in self.vars_ordered_values.items():  # now it's a dict...
             var = self.variables[varname]
-            if var.logger_level.value >= self.logger_level.value:
-                if varname in self.inverse_logged_aliases:
-                    for vv in self.inverse_logged_aliases[varname]:
-                        self.logged_variables.update({vv: ix})
+            if var.logger_level.value >= self.logger_level.value and varname in self.inverse_logged_aliases:
+                for vv in self.inverse_logged_aliases[varname]:
+                    self.logged_variables.update({vv: ix})
 
         number_of_external_mappings = 0
         external_idx = []
@@ -463,7 +471,7 @@ class Model:
             var.llvm_idx = ix
             if getattr(var, 'logger_level',
                        None) is None:  # added to temporary variables - maybe put in generate_equations?
-                setattr(var, 'logger_level', LoggerLevel.ALL)
+                var.logger_level = LoggerLevel.ALL
 
         def c1(self, array_):
             return compiled_compute(array_, self.global_vars)
@@ -474,13 +482,13 @@ class Model:
         def c3(self, value, idx):
             return var_write(value, idx)
 
-        setattr(CompiledModel, "compiled_compute", c1)
-        setattr(CompiledModel, "read_variables", c2)
-        setattr(CompiledModel, "write_variables", c3)
+        CompiledModel.compiled_compute = c1
+        CompiledModel.read_variables = c2
+        CompiledModel.write_variables = c3
 
         self.compiled_compute, self.var_func, self.var_write = compiled_compute, var_func, var_write
         self.init_values = np.ascontiguousarray(
-            [self.variables[k].value for k in self.vars_ordered_values.keys()],
+            [self.variables[k].value for k in self.vars_ordered_values],
             dtype=np.float64)
         self.update_all_variables()
 
@@ -494,29 +502,33 @@ class Model:
 
         def c5():
             vals = var_func()
-            return {self.inverse_aliases[k]: v for k, v in zip(self.vars_ordered_values.keys(), vals)}
+            return {self.inverse_aliases[k]: v for k, v in zip(self.vars_ordered_values.keys(), vals, strict=False)}
 
-        setattr(self, "update_variables", c4)
-        setattr(self, "get_variables", c5)
+        self.update_variables = c4
+        self.get_variables = c5
 
         self.info.update({"Solver": {}})
-        if self.export_model:
-            path = os.environ.get("EXPORT_MODEL_PATH", 'export_model')
-            filename = os.path.join(path, f'{self.system.tag}.numerous')
-            os.makedirs(os.path.dirname(filename), exist_ok=True)
-            with open(filename, 'wb') as handle:
-                sys.setrecursionlimit(100000)
-                pickle.dump((self.system, self.logger_level,
-                             self.imports, self.use_llvm, self.vars_ordered_values, self.variables,
-                             self.state_idx, self.derivatives_idx, self.init_values, self.aliases,
-                             eq_gen.generated_program.equations_llvm_opt, eq_gen.generated_program.max_var,
-                             eq_gen.generated_program.n_deriv), handle, protocol=pickle.HIGHEST_PROTOCOL)
-            log.info('Model successfully exported to ' + filename)
+        if self.export_model or self.clonable:
+            program = eq_gen.generated_program
+            if not isinstance(program, LLVMBuilder):
+                raise ValueError("Model export and cloning require LLVM")
+            if self.export_model:
+                path = os.environ.get("EXPORT_MODEL_PATH", 'export_model')
+                filename = os.path.join(path, f'{self.system.tag}.numerous')
+                os.makedirs(os.path.dirname(filename), exist_ok=True)
+                with open(filename, 'wb') as handle:
+                    sys.setrecursionlimit(100000)
+                    pickle.dump((self.system, self.logger_level,
+                                 self.imports, self.use_llvm, self.vars_ordered_values, self.variables,
+                                 self.state_idx, self.derivatives_idx, self.init_values, self.aliases,
+                                 program.equations_llvm_opt, program.max_var,
+                                 program.n_deriv), handle, protocol=pickle.HIGHEST_PROTOCOL)
+                log.info('Model successfully exported to ' + filename)
 
-        if self.clonable:
-            self.equations_llvm_opt = eq_gen.generated_program.equations_llvm_opt
-            self.max_var = eq_gen.generated_program.max_var
-            self.n_deriv = eq_gen.generated_program.n_deriv
+            if self.clonable:
+                self.equations_llvm_opt = program.equations_llvm_opt
+                self.max_var = program.max_var
+                self.n_deriv = program.n_deriv
 
         # set after export (otherwise we get pickling error for var.write_variable=var_write)
         for varname, ix in self.vars_ordered_values.items():
@@ -525,7 +537,7 @@ class Model:
             var.write_variable = var_write
             if getattr(var, 'logger_level',
                        None) is None:  # added to temporary variables - maybe put in generate_equations?
-                setattr(var, 'logger_level', LoggerLevel.ALL)
+                var.logger_level = LoggerLevel.ALL
 
         log.info("Lowering model finished")
 
@@ -538,7 +550,7 @@ class Model:
             self.var_write(self.variables[k].value, v)
 
     def update_local_variables(self):
-        vars = self.numba_model.read_variables()
+        vars = self.compiled_model.read_variables()
         for k, v in self.vars_ordered_values.items():
             self.variables[k].value = vars[v]
 
@@ -552,6 +564,11 @@ class Model:
         """
         return self.variables[self.states]
 
+    @property
+    def compiled_model(self) -> CompiledModel:
+        if self.numba_model is None:
+            raise RuntimeError("The simulation has not compiled the model yet")
+        return self.numba_model
 
     def history_as_dataframe(self):
         time = self.data[0]
@@ -604,12 +621,12 @@ class Model:
     def get_variable_path(self, id, item):
         for (variable, namespace) in item.get_variables():
             if variable.id == id:
-                return "{0}.{1}".format(namespace.tag, variable.tag)
+                return f"{namespace.tag}.{variable.tag}"
         if hasattr(item, 'registered_items'):
             for registered_item in item.registered_items.values():
                 result = self.get_variable_path(id, registered_item)
                 if result:
-                    return "{0}.{1}".format(registered_item.tag, result)
+                    return f"{registered_item.tag}.{result}"
         return ""
 
     def add_event(self, key, condition: Callable, action: Callable, terminal: bool = False, direction: int = -1,
@@ -642,7 +659,7 @@ class Model:
         self.events.append(event)
 
     def add_timestamp_event(self, key: str, action: Callable[[float, dict[str, float]], None],
-                            timestamps: Optional[list] = None, periodicity: Optional[float] = None,
+                            timestamps: list | None = None, periodicity: float | None = None,
                             is_external: bool = False):
         """
         Method for adding time stamped events, that can trigger at a specific time, either given as an explicit list of
@@ -676,13 +693,13 @@ class Model:
             return 1.0
 
         def action(t, v):
-            i = 1
+            pass
 
         self.add_event("mock", condition, action)
 
     def _generate_mock_timestamp_event(self):
         def action(t, v):
-            i = 1
+            pass
 
         self.add_timestamp_event("mock", action, [-1])
 
@@ -699,6 +716,7 @@ class Model:
             return np.where(self.state_idx == var.llvm_idx)[0]
         if idx_type == "var":
             return [var.llvm_idx]
+        return None
 
     def _create_model_namespaces(self, item):
         namespaces_list = []
@@ -715,8 +733,7 @@ class Model:
                 equations = []
                 ids = []
 
-                for equation in eq.equations:
-                    equations.append(equation)
+                equations.extend(eq.equations)
                 for vardesc in eq.variables_descriptions:
                     if set_namespace:
                         for item in namespace.items:
@@ -793,16 +810,16 @@ class Model:
         def c3(self, value, idx):
             return var_write(value, idx)
 
-        setattr(CompiledModel, "compiled_compute", c1)
-        setattr(CompiledModel, "read_variables", c2)
-        setattr(CompiledModel, "write_variables", c3)
+        CompiledModel.compiled_compute = c1
+        CompiledModel.read_variables = c2
+        CompiledModel.write_variables = c3
 
-        for varname, ix in self.vars_ordered_values.items():
+        for varname in self.vars_ordered_values:
             var = self.variables[varname]
             var.write_variable = var_write
             if getattr(var, 'logger_level',
                        None) is None:  # added to temporary variables - maybe put in generate_equations?
-                setattr(var, 'logger_level', LoggerLevel.ALL)
+                var.logger_level = LoggerLevel.ALL
 
         self.compiled_compute, self.var_func, self.var_write = compiled_compute, var_func, var_write
 
@@ -811,15 +828,15 @@ class Model:
 
         def c5():
             vals = var_func()
-            return {self.inverse_aliases[k]: v for k, v in zip(self.vars_ordered_values.keys(), vals)}
+            return {self.inverse_aliases[k]: v for k, v in zip(self.vars_ordered_values.keys(), vals, strict=False)}
 
-        setattr(self, "update_variables", c4)
-        setattr(self, "get_variables", c5)
+        self.update_variables = c4
+        self.get_variables = c5
         self._assembly_tail()
 
     def create_historian_dict(self, historian_data=None):
         if historian_data is None:
-            historian_data = self.numba_model.historian_data
+            historian_data = self.compiled_model.historian_data
         time = historian_data[0]
 
         data = {var: historian_data[i + 1] for var, i in self.logged_variables.items()}
@@ -827,7 +844,7 @@ class Model:
         return data
 
     def generate_not_nan_history_array(self):
-        return self.numba_model.historian_data[:, ~np.isnan(self.numba_model.historian_data).any(axis=0)]
+        return self.compiled_model.historian_data[:, ~np.isnan(self.compiled_model.historian_data).any(axis=0)]
 
     def create_historian_df(self):
         if self.historian_df is not None:
@@ -840,7 +857,7 @@ class Model:
 
         else:
             self.historian_df = self._generate_history_df(self.generate_not_nan_history_array())
-        self.historian.store(self.historian_df)
+        self.historian.store(self.historian_df.df)
 
     def _generate_history_df(self, historian_data):
         data = self.create_historian_dict(historian_data)
@@ -850,7 +867,7 @@ class Model:
 
         external_mappings_unpacked = [ExternalMappingUnpacked(external_mappings, data_loader)]
         external_mappings_unpacked = self.system_external_mappings + external_mappings_unpacked
-        self.is_external_data = True if len(external_mappings_unpacked) else False
+        self.is_external_data = bool(len(external_mappings_unpacked))
         self.external_mappings = ExternalMapping(external_mappings_unpacked) if len(
             external_mappings_unpacked) else EmptyMapping()
 
@@ -867,31 +884,31 @@ class Model:
 
         self.external_idx = np.array(external_idx, dtype=np.int64)
 
-        self.numba_model.external_idx = self.external_idx
-        self.numba_model.external_mappings_time = self.external_mappings.external_mappings_time
-        self.numba_model.number_of_external_mappings = self.number_of_external_mappings
-        self.numba_model.external_mappings_numpy = self.external_mappings.external_mappings_numpy
-        self.numba_model.external_df_idx = self.external_mappings.external_df_idx
-        self.numba_model.approximation_type = self.external_mappings.interpolation_info
-        self.numba_model.is_external_data = self.is_external_data
-        self.numba_model.max_external_t = self.external_mappings.t_max
-        self.numba_model.min_external_t = self.external_mappings.t_min
+        self.compiled_model.external_idx = self.external_idx
+        self.compiled_model.external_mappings_time = self.external_mappings.external_mappings_time
+        self.compiled_model.number_of_external_mappings = self.number_of_external_mappings
+        self.compiled_model.external_mappings_numpy = self.external_mappings.external_mappings_numpy
+        self.compiled_model.external_df_idx = self.external_mappings.external_df_idx
+        self.compiled_model.approximation_type = self.external_mappings.interpolation_info
+        self.compiled_model.is_external_data = self.is_external_data
+        self.compiled_model.max_external_t = self.external_mappings.t_max
+        self.compiled_model.min_external_t = self.external_mappings.t_min
 
-        self.numba_model.map_external_data(0)
+        self.compiled_model.map_external_data(0)
 
-        # if self.numba_model.is_external_data_update_needed(0):
-        self.numba_model.is_external_data = self.external_mappings.load_new_external_data_batch(0)
-        if self.numba_model.is_external_data:
-            self.numba_model.update_external_data(self.external_mappings.external_mappings_numpy,
-                                                  self.external_mappings.external_mappings_time,
-                                                  self.external_mappings.t_max, self.external_mappings.t_min)
+        # if self.compiled_model.is_external_data_update_needed(0):
+        self.compiled_model.is_external_data = self.external_mappings.load_new_external_data_batch(0)
+        if self.compiled_model.is_external_data:
+            self.compiled_model.update_external_data(self.external_mappings.external_mappings_numpy,
+                                                     self.external_mappings.external_mappings_time,
+                                                     self.external_mappings.t_max, self.external_mappings.t_min)
 
     @classmethod
     def from_file(cls, filename: str):
-
-        system_, logger_level, imports, use_llvm, vars_ordered_values, variables, state_idx, \
-            derivatives_idx, init_values, aliases, equations_llvm_opt, max_var, n_deriv = pickle.load(
-            open(filename, "rb"))
+        """Load a trusted model cache. Pickle files can execute arbitrary code."""
+        with open(filename, "rb") as handle:
+            (system_, logger_level, imports, use_llvm, vars_ordered_values, variables, state_idx,
+             derivatives_idx, init_values, aliases, equations_llvm_opt, max_var, n_deriv) = pickle.load(handle)  # nosec B301
         model = Model(system=system_, assemble=False, logger_level=logger_level,
                       use_llvm=use_llvm)
         model.variables = variables

@@ -1,6 +1,6 @@
-from enum import IntEnum, unique
-from collections import namedtuple
 import ast
+from collections import namedtuple
+from enum import IntEnum, unique
 
 from numerous.utils import logger as log
 
@@ -22,10 +22,9 @@ def wrap_module(body):
     mod = ast.Module()
     for i in body:
         if not hasattr(i, "_fields"):
-            setattr(i, "_fields", [])
+            i._fields = []
     mod.body = body
     mod.type_ignores = []
-    setattr(mod, "_fields", [])
     return mod
 
 
@@ -40,8 +39,7 @@ def generate_code_file(mod_body, file, imports, external_functions_source=False,
 
     mod = wrap_module(mod_body)
     log.info('Generating Source')
-    source = names + ast.unparse(mod)
-    return source
+    return names + ast.unparse(mod)
 
 
 # Define helper functions to check the variables and sub lists
@@ -60,17 +58,20 @@ def contains_dot(str_list):
 
 def are_all_scalars(str_list, scalar_variables):
     for s in str_list:
-        if not s in scalar_variables:
+        if s not in scalar_variables:
             raise ValueError(f'Not a scalar: {s}')
 
 
 def are_all_set_variables(str_list, set_variables):
     for s in str_list:
-        if not s in set_variables:
+        if s not in set_variables:
             raise ValueError(f'Not a set variable: {s}')
 
 
 class Vardef:
+    llvm_target_ids: list[int]
+    args_order: list
+
     def __init__(self, eq_key, llvm=True, exclude_global_var=False):
         self.vars_inds_map = []
         self.targets = []
@@ -82,17 +83,11 @@ class Vardef:
         self._trgs_order = []
 
     def format(self, var, read=True):
-        if read:
-            _ctx = ast.Load()
-        else:
-            _ctx = ast.Store()
+        _ctx = ast.Load() if read else ast.Store()
         return ast.Name(id=var.replace('scope.', 's_'), lineno=0, col_offset=0, ctx=_ctx)
 
     def format_target(self, var, read):
-        if read:
-            _ctx = ast.Load()
-        else:
-            _ctx = ast.Store()
+        _ctx = ast.Load() if read else ast.Store()
         if self.llvm:
             return ast.Subscript(
                 slice=ast.Constant(value=0, lineno=0, col_offset=0),
@@ -102,8 +97,7 @@ class Vardef:
                                     col_offset=0)],
                     func=ast.Name(id='carray', lineno=0, col_offset=0, ctx=ast.Load()),
                     keywords=[], lineno=0, col_offset=0), lineno=0, col_offset=0, ctx=_ctx)
-        else:
-            return ast.Name(id=var.replace('scope.', 's_'), lineno=0, col_offset=0, ctx=_ctx)
+        return ast.Name(id=var.replace('scope.', 's_'), lineno=0, col_offset=0, ctx=_ctx)
 
     def order_variables(self, order_data):
         for sv in order_data:
@@ -118,32 +112,27 @@ class Vardef:
                 self._trgs_order.append(tmp_v)
 
     def var_def(self, var, ctxread, read=True):
-        if not var in self.vars_inds_map:
+        if var not in self.vars_inds_map:
             self.vars_inds_map.append(var)
         if read and 'scope.' in var:
             if var not in self.targets and var not in self.args:
                 self.args.append(var)
-        elif 'scope.' in var:
-
-            if var not in self.targets:
-                self.targets.append(var)
+        elif 'scope.' in var and var not in self.targets:
+            self.targets.append(var)
 
         if var in self.targets:
             return self.format_target(var, ctxread)
-        else:
-            return self.format(var, ctxread)
+        return self.format(var, ctxread)
 
     def get_order_args(self):
         if self.exclude_global_var:
             return [a for a in self._args_order if not a.is_global_var]
-        else:
-            return [a for a in self._args_order]
+        return list(self._args_order)
 
     def get_formatted_order_args(self):
         if self.exclude_global_var:
             return [self.format(a[0], False) for a in self._args_order if not a.is_global_var]
-        else:
-            return [self.format(a[0], False) for a in self._args_order]
+        return [self.format(a[0], False) for a in self._args_order]
 
     def get_order_trgs(self):
         return self._trgs_order
