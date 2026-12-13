@@ -25,6 +25,10 @@ class _DictWrapper:
     def __iter__(self):
         return iter(self.shadow_dict.values())
 
+    def __contains__(self, key):
+        # Iteration yields model objects, while membership tests use their tags.
+        return key in self.shadow_dict
+
     def values(self):
         return self.shadow_dict.values()
 

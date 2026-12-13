@@ -30,10 +30,11 @@ class AbsTestItem(Item, EquationBase):
         x_dot = 0
         y_dot = 0.001 * (scope.x - scope.y)
 
-        if scope.y < 0 and scope.x <= scope.x_max:
-            x_dot = - scope.k * scope.y
-        if scope.y > 0 and scope.x >= -scope.x_max:
-            x_dot = - scope.k * scope.y
+        # The equation compiler handles one comparison per condition.
+        if scope.y < 0:
+            x_dot = -scope.k * scope.y if scope.x <= scope.x_max else 0
+        if scope.y > 0:
+            x_dot = -scope.k * scope.y if scope.x >= -scope.x_max else 0
 
         scope.x_dot = x_dot
         scope.y_dot = y_dot
