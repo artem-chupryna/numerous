@@ -440,7 +440,8 @@ class Model:
 
     def _reset(self):
         for k, v in self._initial_variables_dict.items():
-            self.variables[k].value = v
+            # The value setter would write to the compiled model a second time.
+            self.variables[k].update_value(v)
             self.var_write(v, self.vars_ordered_values[k])
 
     def set_variables(self, variables: dict):
