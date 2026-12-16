@@ -83,4 +83,5 @@ def build_simulation(masses, states, duration, steps=100, *, use_llvm=True):
 def trajectory(simulation, n):
     history = simulation.model.historian_df
     columns = [f"orbit.body{i}.motion.{key}" for i in range(n) for key in COMPONENTS]
-    return history["time"].to_numpy(), history[columns].to_numpy().reshape(-1, n, 4)
+    samples = history.to_numpy(["time", *columns])
+    return samples[:, 0], samples[:, 1:].reshape(-1, n, 4)

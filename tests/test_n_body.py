@@ -14,6 +14,19 @@ def test_rotating_square(use_llvm):
     np.testing.assert_allclose(actual, times, rtol=0, atol=1e-13)
     np.testing.assert_allclose(path, exact, rtol=0, atol=1e-8)
     np.testing.assert_allclose(energy(masses, path), -np.sqrt(2) - 0.5, rtol=1e-8)
+    sim.reset(0.0)
+    sim.solve()
+    repeated_times, repeated_path = trajectory(sim, len(masses))
+    np.testing.assert_array_equal(repeated_times, actual)
+    np.testing.assert_array_equal(repeated_path, path)
+
+    # A Jacobian column can be strided and differ from the stored state.
+    interface = sim.solver.interface
+    state = interface.get_states()
+    trial = np.column_stack((2 * state, np.zeros_like(state)))[:, 0]
+    expected = sim.model.compiled_model.func(0.0, trial.copy())
+    interface.set_states(state)
+    np.testing.assert_array_equal(interface.get_deriv(0.0, trial), expected)
 
 
 def test_unequal_mass_binary():

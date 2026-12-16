@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from numerous.engine.model import Model
+from numerous.engine.model.aliased_dataframe import AliasedDataFrame
 from numerous.engine.simulation import Simulation
 from numerous.engine.system import ConnectorItem, ConnectorTwoWay, Item, Subsystem
 from numerous.multiphysics import Equation, EquationBase
@@ -9,6 +10,18 @@ from numerous.utils.logger_levels import LoggerLevel
 from tests.test_equations import Test_Eq, TestEq_ground, TestEq_input
 
 TOL = 1e-6
+
+
+def test_numeric_history_selection():
+    time = np.array([0.0, 0.5])
+    x = np.array([2.0, 3.0])
+    history = AliasedDataFrame({"time": time, "system.x": x, "x": x}, {"system.x": "id", "x": "id"})
+    assert list(history.df.columns) == ["time", "id"]
+    np.testing.assert_array_equal(history.to_numpy(), np.column_stack((time, x)))
+    names = ["x", "time", "system.x"]
+    np.testing.assert_array_equal(history.to_numpy(names), history[names].to_numpy())
+    with pytest.raises(KeyError):
+        history.to_numpy(["missing"])
 
 
 @pytest.fixture

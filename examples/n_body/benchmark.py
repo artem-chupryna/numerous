@@ -71,7 +71,7 @@ def energy(masses, path):
     return kinetic + potential
 
 
-def benchmark(name, prepare, repeats=21):
+def benchmark(name, prepare, repeats=21, *, profile=False):
     masses, times, exact = square()
     setup, run = prepare(masses, exact[0], times)
     elapsed = []
@@ -94,18 +94,28 @@ def benchmark(name, prepare, repeats=21):
     print(f"  Setup {setup * 1000:.3f} ms, first run {elapsed[0] * 1000:.3f} ms")
     print(f"  Median of {repeats} warm runs {warm * 1000:.3f} ms")
     print(f"  Max position error {max_error:.4e}, max relative energy drift {max_drift:.4e}")
+    if profile:
+        import cProfile
+        import pstats
+
+        # Keep instrumentation and validation out of the measured runs.
+        with cProfile.Profile() as profiler:
+            for _ in range(repeats):
+                run()
+        pstats.Stats(profiler).strip_dirs().sort_stats("cumulative").print_stats(18)
     return warm, max_error, max_drift
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--solver", choices=("numerous", "rebound", "both"), default="numerous")
+    parser.add_argument("--profile", action="store_true", help="Profile additional warm runs after timing")
     args = parser.parse_args()
     results = {}
     if args.solver in ("numerous", "both"):
-        results["Numerous"] = benchmark("Numerous RK45 (LLVM)", numerous_run)
+        results["Numerous"] = benchmark("Numerous RK45 (LLVM)", numerous_run, profile=args.profile)
     if args.solver in ("rebound", "both"):
-        results["REBOUND"] = benchmark("REBOUND IAS15", rebound_run)
+        results["REBOUND"] = benchmark("REBOUND IAS15", rebound_run, profile=args.profile)
     if args.solver == "both":
         for label, a, b in zip(("Warm time", "Position error", "Energy drift"),
                                results["Numerous"], results["REBOUND"], strict=True):

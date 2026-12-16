@@ -79,8 +79,19 @@ class NumerousEngineModelInterface(Interface):
     model: NumerousEngineModel
 
     def get_deriv(self, t: float, y: np.ndarray) -> np.ndarray:
-        y = self.get_states()
-        return self.model.numba_model.func(t, y)
+        # Jacobian evaluations can supply a strided column. The LLVM kernel
+        # takes a pointer to contiguous state values.
+        return self.model.numba_model.func(t, np.ascontiguousarray(y))
+
+    # Numba jitclasses cannot call super() in compiled methods.
+    _check_state_events = Interface.get_state_events
+
+    def get_state_events(self, g, state_events, roller, order, event_tolerance, imax, t_previous, y_previous, t, y):
+        # The solver inserts a placeholder event even when the model has none.
+        if len(self.model.state_event_directions) == 0:
+            return -1.0, y, g, False, 0
+        return self._check_state_events(g, state_events, roller, order, event_tolerance, imax, t_previous,
+                                        y_previous, t, y)
 
     def get_states(self) -> np.ndarray:
         return self.model.numba_model.get_states()
@@ -175,8 +186,12 @@ def generate_numerous_engine_solver_model(model: Model) -> tuple[NumerousEngineM
         :class:`~engine.simulation.solver_interface.NumerousEngineEventHandler`
     """
 
-    state_event_functions, state_event_directions = model.generate_event_condition_ast()
-    state_event_actions = model.generate_event_action_ast(model.events)
+    if model.events:
+        state_event_functions, state_event_directions = model.generate_event_condition_ast()
+        state_event_actions = model.generate_event_action_ast(model.events)
+    else:
+        state_event_functions = state_event_actions = None
+        state_event_directions = np.empty(0)
 
     state_events = []
     event_factory = EventFactory()
